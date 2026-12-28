@@ -474,11 +474,21 @@ impl Workspace {
                 }
             }
             NavRow::Machine { fingerprint } => {
-                self.selected_machine = match self.selected_machine.take() {
-                    Some(was) if was == fingerprint => None,
-                    _ => Some(fingerprint),
-                };
-                cx.notify();
+                if self.home.is_some() {
+                    // At the Command center the row picks whose view it shows,
+                    // or all of them again.
+                    self.selected_machine = match self.selected_machine.take() {
+                        Some(was) if was == fingerprint => None,
+                        _ => Some(fingerprint),
+                    };
+                    cx.notify();
+                } else {
+                    // From a tab, the row goes to that machine's Command
+                    // center: selecting alone did nothing visible there.
+                    self.show_command_center(window, cx);
+                    self.selected_machine = Some(fingerprint);
+                    cx.notify();
+                }
             }
             NavRow::MachineSpace { machine, root } => {
                 self.activate_machine_space_row(&machine, &root, cx);
@@ -1554,18 +1564,9 @@ mod tests {
             );
         });
 
-        // Machine row: Enter selects and unselects it.
+        // Machine row: reached like any other; its Enter is its own test.
         press(cx, "down");
         assert_eq!(highlighted(&ws, cx), machine_key);
-        press(cx, "enter");
-        ws.read_with(cx, |ws, _| {
-            assert_eq!(
-                ws.selected_machine.as_deref(),
-                Some(studio.fingerprint.as_str())
-            );
-        });
-        press(cx, "enter");
-        ws.read_with(cx, |ws, _| assert_eq!(ws.selected_machine, None));
 
         // Machine workspace: Enter folds and unfolds its sessions.
         press(cx, "down");
@@ -1604,6 +1605,69 @@ mod tests {
                 ws.remote_session_pane(&studio.fingerprint, "inside", cx)
                     .is_some()
             );
+        });
+    }
+
+    /// Walking to a row by its key, from wherever the highlight is.
+    fn walk_to(ws: &Entity<Workspace>, cx: &mut VisualTestContext, key: &str) {
+        let (rows, at) = ws.read_with(cx, |ws, cx| {
+            let rows: Vec<String> = ws
+                .navigable_rows(cx)
+                .iter()
+                .map(super::NavRow::key)
+                .collect();
+            let at = ws
+                .tab_list
+                .highlighted()
+                .and_then(|at| rows.iter().position(|row| *row == at));
+            (rows, at)
+        });
+        let target = rows
+            .iter()
+            .position(|row| row == key)
+            .unwrap_or_else(|| panic!("no row {key}"));
+        for _ in at.unwrap_or(0)..target {
+            press(cx, "down");
+        }
+        assert_eq!(highlighted(ws, cx), Some(key.to_string()));
+    }
+
+    /// Enter on a machine row from a tab goes to that machine's Command
+    /// center; there the row picks all of them again.
+    #[::gpui::test]
+    fn enter_on_a_machine_row_goes_to_its_command_center(cx: &mut TestAppContext) {
+        let (ws, mut cx) = fixture(cx);
+        let cx = &mut cx;
+        cx.executor().allow_parking();
+        let studio = SavedMachine::over_ssh(&SshAddress::parse(STUDIO).unwrap());
+        let (placeholder, _peer) = ipc();
+        cx.update(|_, cx| {
+            remote::serve_machine(studio.clone(), placeholder, &json!({}), Vec::new(), cx);
+        });
+        redraw_until(cx, |cx| cx.debug_bounds("sidebar-machine-0").is_some());
+        let machine_key = super::NavRow::Machine {
+            fingerprint: studio.fingerprint.clone(),
+        }
+        .key();
+
+        press(cx, "ctrl-alt-w");
+        walk_to(&ws, cx, &machine_key);
+        press(cx, "enter");
+        ws.read_with(cx, |ws, _| {
+            assert!(ws.home.is_some(), "the Command center shows");
+            assert_eq!(
+                ws.selected_machine.as_deref(),
+                Some(studio.fingerprint.as_str()),
+                "the machine is the one it shows"
+            );
+        });
+
+        press(cx, "ctrl-alt-w");
+        walk_to(&ws, cx, &machine_key);
+        press(cx, "enter");
+        ws.read_with(cx, |ws, _| {
+            assert!(ws.home.is_some());
+            assert_eq!(ws.selected_machine, None, "all of them again");
         });
     }
 
