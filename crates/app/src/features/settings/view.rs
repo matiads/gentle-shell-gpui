@@ -26,7 +26,10 @@ impl Render for SettingsView {
         let page = self.page;
         let body = self.render_page(page, self.snapshot.as_ref(), cx);
         let (backdrop, panel) = ui::workspace_screen(Some(960.));
-        backdrop.occlude().child(ui::pop_in(
+        let backdrop = backdrop
+            .occlude()
+            .capture_key_down(cx.listener(Self::on_screen_key));
+        backdrop.child(ui::pop_in(
             "settings-screen",
             panel
                 .w_full()

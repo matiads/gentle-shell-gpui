@@ -104,3 +104,28 @@ fn typing_drops_the_cursor_and_the_arrows_walk_only_what_matches(cx: &mut TestAp
     draw(&mut cx);
     assert_eq!(page(&settings, &cx), pointed, "Enter opens the match");
 }
+
+#[gpui::test]
+fn tab_leaves_the_search_for_the_controls_of_the_page(cx: &mut TestAppContext) {
+    let (settings, mut cx) = opened(cx);
+    let query = |settings: &Entity<SettingsView>, cx: &VisualTestContext| {
+        settings.read_with(cx, |this, cx| {
+            this.settings_search.read(cx).value().to_string()
+        })
+    };
+    cx.simulate_input("th");
+    draw(&mut cx);
+    assert_eq!(query(&settings, &cx), "th", "typing reaches the search");
+    cx.simulate_keystrokes("tab");
+    draw(&mut cx);
+    cx.simulate_input("zz");
+    draw(&mut cx);
+    assert_eq!(
+        query(&settings, &cx),
+        "th",
+        "after Tab the search no longer takes text"
+    );
+    cx.update(|window, cx| {
+        assert!(window.focused(cx).is_some(), "the keyboard is on a control");
+    });
+}
