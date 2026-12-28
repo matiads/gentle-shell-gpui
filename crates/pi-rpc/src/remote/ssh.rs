@@ -199,7 +199,10 @@ fn mux_options_for(dir: &Path) -> Vec<String> {
 /// turns it off (`GENTLE_SHELL_SSH_MUX=0`).
 fn mux_enabled(setting: Option<&str>) -> bool {
     !matches!(
-        setting.map(str::trim).map(str::to_ascii_lowercase).as_deref(),
+        setting
+            .map(str::trim)
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
         Some("0" | "false" | "off" | "no")
     )
 }
