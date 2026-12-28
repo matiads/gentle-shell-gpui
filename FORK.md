@@ -35,8 +35,11 @@ Deliberately, it is scoped to this app:
 
 ## Updating from upstream
 
-`main` is a mirror of `upstream/main` and is never committed to; our work lives
-on `mati/ssh-mux`.
+`main` is a mirror of `upstream/main` and is never committed to. `origin` is
+the fork (`matiads/gentle-shell-gpui`) and `upstream` the official repo. Our
+work lives on `mati/ssh-mux`: the change from the PR branch
+`perf/ssh-connection-reuse` plus this `FORK.md` and `scripts/update-upstream.sh`.
+The same change is upstream PR #1820 (issue #1819).
 
 ```bash
 git remote -v                        # origin: your checkout, upstream: Gentleman-Programming/gentle-shell-gpui
