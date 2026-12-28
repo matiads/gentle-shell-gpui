@@ -86,7 +86,12 @@ impl Render for SettingsView {
                         .flex_1()
                         .min_h_0()
                         .when(!compact, |container| {
-                            container.child(navigation::sidebar(page, &self.settings_search, cx))
+                            container.child(navigation::sidebar(
+                                page,
+                                self.nav_cursor,
+                                &self.settings_search,
+                                cx,
+                            ))
                         })
                         .child(
                             v_flex()
@@ -99,6 +104,7 @@ impl Render for SettingsView {
                                 .when(compact, |content| {
                                     content.child(navigation::compact(
                                         page,
+                                        self.nav_cursor,
                                         &self.settings_search,
                                         self.compact_categories_open,
                                         cx,

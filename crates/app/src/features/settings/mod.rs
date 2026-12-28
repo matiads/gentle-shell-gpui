@@ -28,6 +28,9 @@ mod hydration;
 mod input_style;
 mod interface;
 mod keyboard;
+#[cfg(test)]
+#[path = "tests/keyboard_nav.rs"]
+mod keyboard_nav_tests;
 mod language;
 mod layout;
 mod loading;
@@ -90,6 +93,9 @@ pub struct SettingsView {
     /// The two independently editable presentation presets.
     layout_profiles: LayoutProfiles,
     page: SettingsPage,
+    /// The page the arrows in the search field point at, until Enter opens
+    /// it; `None` while only typing.
+    nav_cursor: Option<SettingsPage>,
     body_scroll: ScrollHandle,
     settings_search: Entity<InputState>,
     _settings_search: Subscription,
@@ -210,8 +216,15 @@ impl SettingsView {
         let settings_search_subscription = cx.subscribe(
             &settings_search,
             |this, input, event: &InputEvent, cx| match event {
-                InputEvent::Change => cx.notify(),
+                InputEvent::Change => {
+                    this.nav_cursor = None;
+                    cx.notify();
+                }
                 InputEvent::PressEnter { .. } => {
+                    if let Some(page) = this.nav_cursor {
+                        this.navigate_to(page, cx);
+                        return;
+                    }
                     let query = input.read(cx).value().to_string();
                     let text = |key: &'static str| crate::shared::language::text(cx, key);
                     if !query.trim().is_empty()
@@ -278,6 +291,7 @@ impl SettingsView {
             files_sidebar,
             layout_profiles,
             page: SettingsPage::default(),
+            nav_cursor: None,
             body_scroll: ScrollHandle::new(),
             settings_search,
             _settings_search: settings_search_subscription,
@@ -308,6 +322,7 @@ impl SettingsView {
                         .update(cx, |s, cx| {
                             s.capture_key(&event.keystroke, cx)
                                 || s.fonts_key(&event.keystroke, window, cx)
+                                || s.nav_key(&event.keystroke, window, cx)
                         })
                         .unwrap_or(false)
                     {
@@ -485,7 +500,52 @@ impl SettingsView {
     }
 
     /// Reuse a single navigation path for the sidebar, compact picker and search.
+    /// ↑/↓ while the search field has the keyboard move a cursor over the
+    /// pages the rail lists, wrapping at either end; Enter opens the page the
+    /// cursor points at. False for every key this screen does not take.
+    fn nav_key(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if keystroke.modifiers.modified() {
+            return false;
+        }
+        let delta: isize = match keystroke.key.as_str() {
+            "up" => -1,
+            "down" => 1,
+            _ => return false,
+        };
+        let searching = self
+            .settings_search
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
+        if !searching {
+            return false;
+        }
+        let query = self.settings_search.read(cx).value().to_string();
+        let matches = navigation::matched_pages(&query, cx);
+        if matches.is_empty() {
+            return false;
+        }
+        let at = self
+            .nav_cursor
+            .and_then(|cursor| matches.iter().position(|page| *page == cursor));
+        self.nav_cursor = Some(match at {
+            Some(index) => {
+                matches[(index as isize + delta).rem_euclid(matches.len() as isize) as usize]
+            }
+            None if delta > 0 => matches[0],
+            None => matches[matches.len() - 1],
+        });
+        cx.notify();
+        true
+    }
+
     fn navigate_to(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+        self.nav_cursor = None;
         self.compact_categories_open = false;
         self.keymap.cancel_capture();
         if self.page != page {
