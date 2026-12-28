@@ -148,6 +148,7 @@ impl SettingsView {
         };
         let action = |id: &'static str, icon: IconName, label: String| {
             ActionButton::new(id)
+                .focus_stop()
                 .small()
                 .secondary()
                 .icon(Icon::new(icon))
@@ -234,6 +235,7 @@ impl SettingsView {
                     .when(!status.usable() || status.outdated, |d| {
                         d.child(
                             ActionButton::new("music-install")
+                                .focus_stop()
                                 .small()
                                 .primary()
                                 .icon(Icon::new(IconName::ArrowDown))

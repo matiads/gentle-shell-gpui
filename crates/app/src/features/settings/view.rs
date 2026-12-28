@@ -27,6 +27,7 @@ impl Render for SettingsView {
         let body = self.render_page(page, self.snapshot.as_ref(), cx);
         let (backdrop, panel) = ui::workspace_screen(Some(960.));
         let backdrop = backdrop
+            .key_context("Settings")
             .occlude()
             .capture_key_down(cx.listener(Self::on_screen_key));
         backdrop.child(ui::pop_in(
@@ -34,6 +35,8 @@ impl Render for SettingsView {
             panel
                 .w_full()
                 .max_w(rems(960. / 16.))
+                .border_color(ui::hairline())
+                .shadow(ui::modal_shadow())
                 // A definite, viewport-clamped height is required for nested
                 // flex children to shrink and for settings-body to scroll.
                 // ui::screen already applies max_h_full() to the panel.
@@ -65,6 +68,7 @@ impl Render for SettingsView {
                         )
                         .child(
                             ActionButton::new("settings-refresh")
+                                .focus_stop()
                                 .ghost()
                                 .xsmall()
                                 .icon(Icon::new(IconName::RefreshCw))
@@ -73,6 +77,7 @@ impl Render for SettingsView {
                         )
                         .child(
                             ActionButton::new("settings-close")
+                                .focus_stop()
                                 .aria_label(language::text(cx, "ui.close"))
                                 .ghost()
                                 .xsmall()
@@ -116,34 +121,47 @@ impl Render for SettingsView {
                                 .child(
                                     v_flex()
                                         .flex_shrink_0()
-                                        .px_4()
-                                        .py_3()
-                                        .gap_1()
-                                        // A section's category above its title:
-                                        // "Appearance / Themes".
-                                        .children(page.parent_label().map(|parent| {
-                                            div()
-                                                .debug_selector(|| "settings-breadcrumb".into())
-                                                .text_xs()
-                                                .text_color(ui::faint())
-                                                .child(format!(
-                                                    "{} / {}",
-                                                    language::text(cx, parent),
-                                                    language::text(cx, page.label())
-                                                ))
-                                        }))
+                                        .w_full()
+                                        .px(rems(24. / 16.))
+                                        .pt(rems(32. / 16.))
+                                        .pb(rems(8. / 16.))
                                         .child(
-                                            div()
-                                                .text_base()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(ui::fg())
-                                                .child(language::text(cx, page.label())),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(ui::muted())
-                                                .child(language::text(cx, page.description())),
+                                            v_flex()
+                                                .w_full()
+                                                .max_w(rems(740. / 16.))
+                                                .mx_auto()
+                                                .gap_1()
+                                                // A section's category above its title:
+                                                // "Appearance / Themes".
+                                                .children(page.parent_label().map(|parent| {
+                                                    div()
+                                                        .debug_selector(|| {
+                                                            "settings-breadcrumb".into()
+                                                        })
+                                                        .text_xs()
+                                                        .text_color(ui::faint())
+                                                        .child(format!(
+                                                            "{} / {}",
+                                                            language::text(cx, parent),
+                                                            language::text(cx, page.label())
+                                                        ))
+                                                }))
+                                                .child(
+                                                    div()
+                                                        .text_size(rems(28. / 16.))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(ui::fg())
+                                                        .child(language::text(cx, page.label())),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(rems(14. / 16.))
+                                                        .text_color(ui::muted())
+                                                        .child(language::text(
+                                                            cx,
+                                                            page.description(),
+                                                        )),
+                                                ),
                                         ),
                                 )
                                 .child(

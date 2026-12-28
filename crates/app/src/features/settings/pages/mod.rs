@@ -97,7 +97,16 @@ impl SettingsView {
             SettingsPage::AboutThirdParty => Some(page_.child(about::third_party_section(cx))),
         };
         match sections {
-            Some(sections) => ui::appear("settings-content", sections.p_4()).into_any_element(),
+            Some(sections) => ui::appear(
+                "settings-content",
+                sections
+                    .w_full()
+                    .max_w(rems(740. / 16.))
+                    .mx_auto()
+                    .px(rems(24. / 16.))
+                    .pb(rems(40. / 16.)),
+            )
+            .into_any_element(),
             None => reading_configuration(cx),
         }
     }

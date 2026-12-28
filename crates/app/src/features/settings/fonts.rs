@@ -676,6 +676,7 @@ impl SettingsView {
             effective_family(&defaults, slot, &ui::default_interface(cx))
         };
         let trigger = ActionButton::new(SharedString::from(format!("font-{}", slot.key())))
+            .focus_stop()
             .small()
             .w_full()
             .label(label)

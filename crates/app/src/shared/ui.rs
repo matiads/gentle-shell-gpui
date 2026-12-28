@@ -327,6 +327,28 @@ pub fn border() -> Hsla {
 pub fn border_strong() -> Hsla {
     themes::palette(|p| p.border_strong)
 }
+/// The soft neutral hairline of the palette and settings chrome: white at
+/// 7 % over a dark theme, black at 7 % over a light one.
+pub fn hairline() -> Hsla {
+    neutral(0.07)
+}
+/// The stronger neutral hairline (15 %), for a selected card's edge.
+pub fn hairline_strong() -> Hsla {
+    neutral(0.15)
+}
+/// A neutral ink line over the active theme's surface.
+fn neutral(alpha: f32) -> Hsla {
+    let base: Hsla = if themes::palette(|p| p.light) {
+        rgb(0x000000).into()
+    } else {
+        rgb(0xffffff).into()
+    };
+    base.opacity(alpha)
+}
+/// The neutral selection plate: a quiet ink wash instead of an accent fill.
+pub fn selection_plate() -> Hsla {
+    fg().opacity(0.10)
+}
 /// Borders of text fields: at least 3:1 against what is around them.
 pub fn input() -> Hsla {
     themes::palette(|p| p.input)
@@ -1104,6 +1126,41 @@ pub fn workspace_screen(width: Option<f32>) -> (Div, Div) {
     (backdrop, panel)
 }
 
+/// The Tern-like modal ladder: a dark edge, then tight and deep drops.
+pub fn modal_shadow() -> Vec<BoxShadow> {
+    let shade = |alpha: f32| backdrop().opacity(alpha);
+    vec![
+        BoxShadow {
+            color: shade(0.6),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.5),
+            spread_radius: px(0.5),
+            inset: false,
+        },
+        BoxShadow {
+            color: shade(0.35),
+            offset: point(px(0.), px(1.)),
+            blur_radius: px(2.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+        BoxShadow {
+            color: shade(0.35),
+            offset: point(px(0.), px(4.)),
+            blur_radius: px(8.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+        BoxShadow {
+            color: shade(0.6),
+            offset: point(px(0.), px(10.)),
+            blur_radius: px(24.),
+            spread_radius: px(0.),
+            inset: false,
+        },
+    ]
+}
+
 /// Header row for [`screen`] panels.
 pub fn screen_header() -> Div {
     div()
@@ -1570,12 +1627,12 @@ fn segmented_options(
 }
 
 /// A control Tab reaches, with the app's keyboard focus: its 1 px border in
-/// [`petal`] while the keyboard is what brought it there. The element draws
-/// a border of its own (an [`ActionButton`] or [`segmented`] does).
+/// a soft [`accent`] while the keyboard is what brought it there. The element
+/// draws a border of its own (an [`ActionButton`] or [`segmented`] does).
 pub fn tab_stop<E: gpui_kit::InteractiveElement>(element: E) -> E {
     element
         .tab_index(0)
-        .focus_visible(|style| style.border_color(petal()))
+        .focus_visible(|style| style.border_color(accent().opacity(0.55)))
 }
 
 /// A fixed group of header actions. Flexible text and optional metadata

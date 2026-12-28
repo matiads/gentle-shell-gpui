@@ -38,6 +38,7 @@ pub(super) fn app_section(cx: &App) -> Div {
     let releases_label = language::text(cx, "settings.updates.github_releases");
     let releases_button = |id: &'static str, url: String| {
         ActionButton::new(id)
+            .focus_stop()
             .secondary()
             .small()
             .icon(Icon::new(IconName::ExternalLink))
@@ -130,6 +131,7 @@ pub(super) fn app_section(cx: &App) -> Div {
                         .mt_1()
                         .child(
                             ActionButton::new("app-update-notes")
+                                .focus_stop()
                                 .secondary()
                                 .small()
                                 .icon(Icon::new(IconName::ExternalLink))
@@ -141,6 +143,7 @@ pub(super) fn app_section(cx: &App) -> Div {
                         })
                         .child(
                             ActionButton::new("app-update-skip")
+                                .focus_stop()
                                 .secondary()
                                 .small()
                                 .label(language::text(cx, "settings.updates.card.skip"))
@@ -148,6 +151,7 @@ pub(super) fn app_section(cx: &App) -> Div {
                         )
                         .child(
                             ActionButton::new("app-update-install")
+                                .focus_stop()
                                 .primary()
                                 .small()
                                 .icon(Icon::new(IconName::ArrowDown))
@@ -262,6 +266,7 @@ pub(super) fn app_section(cx: &App) -> Div {
             .child(
                 actions().mt_1().child(
                     ActionButton::new("app-update-restart")
+                        .focus_stop()
                         .primary()
                         .small()
                         .icon(Icon::new(IconName::RotateCw))
@@ -292,6 +297,7 @@ pub(super) fn app_section(cx: &App) -> Div {
     .child(
         actions().mt_2().child(
             ActionButton::new("app-update-check")
+                .focus_stop()
                 .secondary()
                 .small()
                 .icon(Icon::new(IconName::RefreshCw))

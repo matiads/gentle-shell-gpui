@@ -9,8 +9,8 @@ These principles come from the current code. They are not aspirations. The [resp
 | Principle | How it applies |
 | --- | --- |
 | **Translucent glass** | The window requests `WindowBackgroundAppearance::Blurred` and a transparent title bar (`crates/app/src/app/mod.rs`). Surfaces (`panel`, `surface`, `well`…) are the theme background, tinted and with alpha, so the blurred desktop shows through. What floats on top (menus, screens, palette) is opaque: `popover_bg` and `screen_bg` have alpha 1 at any transparency. |
-| **Hairlines only round panels** | The title bar has no border (`title_bar_border = clear` in `ui::apply_theme`). Every panel (panes, sidebars, the rail, the docked browser and devices) has a 1 px `border_1()` colored by Configuration › Appearance › **Panel borders** (`shared::panel_borders::edge`): Neutral by default, white at 14 % over a dark theme (black over a light one), as Tern draws it: a flat line, no shadow; Theme uses `border_strong()`, Custom the color picked beside it, Off leaves it clear. The focused panel of a split shows `petal().opacity(0.45)` instead (`features/workspace/view.rs`). The width never changes, so switching shifts nothing. No other lines go in the chrome. Dividers between panels are a 6 px gap (`DIVIDER`) with a 2×40 px handle that appears in `petal()` only on hover (`floating::divider_handle`): the splits, the docked browser column's left edge (`floating::dock_divider`) and the straight edges of a floating card. The sidebars’ inner edges use `ui::resize_handle` with the same hover treatment; dragging only resizes (both edges clamp), while each panel's own controls compact or hide it — compacting stops at the 48 px icon rail and hiding removes the panel, both independent and persisted. Inside, zones are separated by space and by the change of surface (`panel` → `surface` → `well`). |
-| **Thin lines only in screens** | Inside an overlay screen there is a `ui::border()` line between header, body and footer (`screen_header` uses `border_b_1`, footers use `border_t_1`), and Settings rows use `border().opacity(0.5)`. No more are added. |
+| **Hairlines only round panels** | The title bar has no border (`title_bar_border = clear` in `ui::apply_theme`). Every panel (panes, sidebars, the rail, the docked browser and devices) has a 1 px `border_1()` colored by Configuration › Appearance › **Panel borders** (`shared::panel_borders::edge`): Neutral by default, white at 14 % over a dark theme (black over a light one), as Tern draws it: a flat line, no shadow; Theme uses `border_strong()`, Custom the color picked beside it, Off leaves it clear. The focused panel of a split shows `petal().opacity(0.45)` instead (`features/workspace/view.rs`). The width never changes, so switching shifts nothing. The Cmd+K palette and the Settings sheet are the two exceptions: they wear a softer neutral `ui::hairline()` (7 %) border and the Tern-like `ui::modal_shadow()` ladder, and the Settings rail adds a right `ui::hairline()`. No other lines go in the chrome. Dividers between panels are a 6 px gap (`DIVIDER`) with a 2×40 px handle that appears in `petal()` only on hover (`floating::divider_handle`): the splits, the docked browser column's left edge (`floating::dock_divider`) and the straight edges of a floating card. The sidebars’ inner edges use `ui::resize_handle` with the same hover treatment; dragging only resizes (both edges clamp), while each panel's own controls compact or hide it — compacting stops at the 48 px icon rail and hiding removes the panel, both independent and persisted. Inside, zones are separated by space and by the change of surface (`panel` → `surface` → `well`). |
+| **Thin lines only in screens** | Inside an overlay screen there is a `ui::border()` line between header, body and footer (`screen_header` uses `border_b_1`, footers use `border_t_1`); the palette and Settings divide with `ui::hairline()` (palette header, categories and footer; Settings rows and card edges), and Settings cards add a small crisp shadow. Chosen rows and chips sit on the neutral `ui::selection_plate()` wash, edged with `ui::hairline_strong()` where needed rather than an accent bar. No more are added. |
 | **Petal as accent** | The brand pink (the theme's `accent`) is reserved for what is live and primary: the dot that pulses while the agent works, the `✿ phase…` text, the focused panel, primary buttons and the welcome glow. It is not used as a background fill. |
 | **Dense but calm** | `text_xs` is the most used size and `muted` the most used color (more than `fg`). Semantic color goes on icons, chips and card borders, not on large blocks. Animations last 220–420 ms and overshoot by no more than ~3 %. The one exception is the Command center's greeting (2.75 s, over a rose that takes 3.2 s): it plays once, with nothing open and nothing to wait for, any key or click ends it, and it never holds one back. |
 
@@ -92,6 +92,9 @@ All are argument-less functions in `crate::shared::ui` that return `Hsla`.
 | `well()` | barely tinted background | Sunken: code, outputs, text fields, `segmented` frame. |
 | `border()` | background tinted 20 %, alpha 0.69 (dark) / 0.8 (light) | Card borders and thin lines in screens. |
 | `border_strong()` | `border`, opaque | Keys, frame of screens and islands, vertical separators. |
+| `hairline()` | white 7 % (dark) / black 7 % (light) | Palette and Settings borders, dividers and card edges. |
+| `hairline_strong()` | white 15 % (dark) / black 15 % (light) | Selected settings rail row edge. |
+| `selection_plate()` | `fg` at 10 % | Neutral selected palette row, active category chip and selected Settings rail row. |
 | `input()` | `border`, nudged to 3:1 | Text fields (`ui::field`, the Kit's `Input` border). |
 | `screen_bg()` | background tinted 5.5 %, opaque | Full screens and palette. |
 | `popover_bg()` | background tinted 6.5 %, opaque | Islands, menus, floating cards. |
@@ -216,14 +219,16 @@ Recurring sizes:
 | Window body | `px_1p5`, `pb_1p5`, `gap_1p5` between sidebar and panels; 6 px divider |
 | `screen` | 32 px margin around the panel; fixed width or, without width, `size_full` with `max_w` 1280 |
 | `screen_header` | `px_5`, `py_3`, `gap_3` |
-| Screen body | `p_4`, or `px_4 pt_4` with sections in `gap_3` |
+| Screen body | `p_4`, or `px_4 pt_4` with sections in `gap_3`; Settings pages use 24 px sides, 32 px top, a 40 px bottom and a 740 px content cap |
 | Screen footer | `px_4`, `py_3`, `gap_2` |
 | Card header | `px_3`, `py_2`, `gap_2`; body `px_3 pb_2` |
-| Settings section | `card().p_5()` headed by the icon on an `accent` tile (`features/settings/layout.rs`) |
+| Settings section | `card().p_4()`, `hairline()` edge and a 0/1/3 crisp shadow, headed by the icon on an `accent` tile (`features/settings/layout.rs`); rows are at least 38 px with 9 px vertical and 16 px horizontal padding |
+| Settings page header | 24 px sides, 32 px top, 28 px `SEMIBOLD` title, 14 px `muted` description |
+| Cmd+K palette | 640 × 520 panel; 54 px header, 26 px category chips, 40 px rows, 40 px footer |
 | Fields | `field` is 34 px tall; 30 px in compact bars |
 | Chip card | 360 px wide, `p_3`, at most 60 % of the window tall; list with `max_h` 380 (Jobs: the composer's width, list `max_h` 200) |
 
-Current screen widths: Providers 640, Onboarding 720, Sessions and Usage 760, Settings 960 (720 tall, with a category rail on `surface` that turns into a picker below 820 px); Profiles, Memory and Agents use `screen(None)` (Profiles caps it at 1100 × 760: its list sits beside the editor from 800 px of its own width at 100 %, `gentle_core::profiles::library_list_width`, and below that the two take turns).
+Current screen widths: Providers 640, Onboarding 720, Sessions and Usage 760, Settings 960 (720 tall, with a 236 px category rail on `surface` that turns into a picker below 820 px); Profiles, Memory and Agents use `screen(None)` (Profiles caps it at 1100 × 760: its list sits beside the editor from 800 px of its own width at 100 %, `gentle_core::profiles::library_list_width`, and below that the two take turns).
 
 ## Responsive layout
 
@@ -376,7 +381,7 @@ Surface order, back to front: window (`window_bg`) → `panel` → `card` (`surf
 | `chip(text, color)` | 10.5 px pill: `color` text, `color.opacity(0.12)` background, `color.opacity(0.22)` border | Model, state, counts, "current", "N unsaved". |
 | `kbd(text)` | 20 px key in `ui::mono()` | Shortcut hints that are not an action on their own: `↑↓`, `←→`. |
 | `option_row(id, selected)` | Full-width `rounded_lg` row, 13 px `fg` text, `surface_hover` on hover; the keyboard cursor (`selected`) keeps that surface and adds the `accent_bar` on the left | Choice lists in a dialog (an extension's select, a provider's sign-in method): ↑/↓ move the cursor, Enter or a click chooses, `kbd` 1–9 hints pick directly. |
-| `tab_stop(control)` | The control itself, `petal` border while the keyboard is what focused it | Every control of a screen that Tab walks (Profiles). The control draws a border of its own: an `ActionButton`, a `segmented`. |
+| `tab_stop(control)` | The control itself, `accent().opacity(0.55)` border while the keyboard is what focused it | Every control of a screen that Tab walks (Profiles). The control draws a border of its own: an `ActionButton`, a `segmented`. |
 | `key_button(id, text)` | `kbd` with a pointer; hover lifts the text to `fg` and the border to `petal().opacity(0.6)` | A hint that stands for one action in a footer legend or dialog (`↵` run/submit, `esc` cancel); add `.on_click` doing what the key does. Screen headers don't show `esc`: they have the close X, and Esc still closes. |
 | `hint(keys, label)` / `hint_row(hints)` | Key caps and a `text_xs muted` label; the row is one cap tall, `flex_1().min_w_0()`, and wraps the hints that don't fit onto a clipped line | A footer legend (palette, folder explorer): hints in priority order in `hint_row`, then the `esc` close `hint` after it, so narrow widths and large interface sizes drop the last hints whole and never cut the close. |
 | `section_label(text)` | 10 px `SEMIBOLD` in `faint`, uppercase | Heading of a group. |
@@ -487,7 +492,7 @@ Status marks beside a tab, a session row or the activity line say one thing each
 
 ### Overlay screen
 
-Settings, Providers, Usage, Sessions, Profiles, Memory and Agents follow the same shape (`features/usage/view.rs`, `features/sessions/render.rs`). Onboarding uses `ui::screen` without `screen_header`: its hero acts as the header and the close X floats at the top right. The palette (`features/palette/view.rs`) repeats the frame by hand (`screen_bg`, `rounded_2xl`, `border_strong`, `shadow_2xl`) with a fixed height of 560 px so it does not jump while filtering.
+Settings, Providers, Usage, Sessions, Profiles, Memory and Agents follow the same shape (`features/usage/view.rs`, `features/sessions/render.rs`). Onboarding uses `ui::screen` without `screen_header`: its hero acts as the header and the close X floats at the top right. The palette (`features/palette/view.rs`) repeats the frame by hand (`screen_bg`, `rounded_2xl`, `hairline`, `modal_shadow`) at 640 × 520 px so it does not jump while filtering.
 
 ```rust
 let (backdrop, panel) = ui::screen(Some(760.));

@@ -67,6 +67,7 @@ impl SettingsView {
         .child(
             actions().child(
                 ActionButton::new("hydration-preview")
+                    .focus_stop()
                     .secondary()
                     .small()
                     .icon(Icon::new(IconName::Droplets))

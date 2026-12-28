@@ -47,6 +47,7 @@ impl SettingsView {
         };
         let primary = if running.is_some() {
             ActionButton::new("diagnostics-stop")
+                .focus_stop()
                 .primary()
                 .small()
                 .icon(Icon::new(IconName::Square))
@@ -60,6 +61,7 @@ impl SettingsView {
                 }))
         } else {
             ActionButton::new("diagnostics-start")
+                .focus_stop()
                 .secondary()
                 .small()
                 .icon(Icon::new(IconName::Play))
@@ -91,6 +93,7 @@ impl SettingsView {
                 .when_some(latest.filter(|_| running.is_none()), |row, path| {
                     row.child(
                         ActionButton::new("diagnostics-show")
+                            .focus_stop()
                             .secondary()
                             .small()
                             .icon(Icon::new(IconName::FolderOpen))
@@ -119,6 +122,7 @@ impl SettingsView {
                             .gap_2()
                             .child(
                                 ActionButton::new("diagnostics-crash-log")
+                                    .focus_stop()
                                     .secondary()
                                     .small()
                                     .icon(Icon::new(IconName::FileText))
@@ -130,6 +134,7 @@ impl SettingsView {
                             )
                             .child(
                                 ActionButton::new("diagnostics-crash-report")
+                                    .focus_stop()
                                     .secondary()
                                     .small()
                                     .icon(Icon::new(IconName::ExternalLink))

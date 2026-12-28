@@ -5,7 +5,7 @@
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
 
 use super::SettingsView;
-use super::navigation::SettingsPage;
+use super::navigation::{self, SettingsPage};
 use crate::features::workspace::settings_capture_window;
 
 fn draw(cx: &mut VisualTestContext) {
@@ -118,14 +118,126 @@ fn tab_leaves_the_search_for_the_controls_of_the_page(cx: &mut TestAppContext) {
     assert_eq!(query(&settings, &cx), "th", "typing reaches the search");
     cx.simulate_keystrokes("tab");
     draw(&mut cx);
+    cx.update(|window, cx| {
+        assert!(window.focused(cx).is_some(), "the keyboard is on a control");
+        assert!(
+            !settings.read(cx).search_focus(cx).is_focused(window),
+            "Tab left the search"
+        );
+    });
+    // Typing on that control still reaches the search, as Tern does.
     cx.simulate_input("zz");
     draw(&mut cx);
     assert_eq!(
         query(&settings, &cx),
-        "th",
-        "after Tab the search no longer takes text"
+        "thzz",
+        "typing after Tab goes back to the search"
     );
     cx.update(|window, cx| {
-        assert!(window.focused(cx).is_some(), "the keyboard is on a control");
+        assert!(
+            settings.read(cx).search_focus(cx).is_focused(window),
+            "focus returns to the search field"
+        );
     });
+}
+
+#[gpui::test]
+fn page_keys_move_the_cursor_over_the_matches(cx: &mut TestAppContext) {
+    let (settings, mut cx) = opened(cx);
+    let last = SettingsPage::ALL.len() - 1;
+
+    // Home and End go to the ends of the list.
+    cx.simulate_keystrokes("end");
+    draw(&mut cx);
+    assert_eq!(cursor(&settings, &cx), Some(SettingsPage::ALL[last]));
+    cx.simulate_keystrokes("home");
+    draw(&mut cx);
+    assert_eq!(cursor(&settings, &cx), Some(SettingsPage::ALL[0]));
+
+    // PageDown pages forward ten, clamped at the last page.
+    cx.simulate_keystrokes("pagedown");
+    draw(&mut cx);
+    assert_eq!(cursor(&settings, &cx), Some(SettingsPage::ALL[10]));
+    cx.simulate_keystrokes("pageup");
+    draw(&mut cx);
+    assert_eq!(
+        cursor(&settings, &cx),
+        Some(SettingsPage::ALL[0]),
+        "PageUp clamps at the first page"
+    );
+    cx.simulate_keystrokes("end pagedown");
+    draw(&mut cx);
+    assert_eq!(
+        cursor(&settings, &cx),
+        Some(SettingsPage::ALL[last]),
+        "PageDown clamps at the last page"
+    );
+
+    // The same keys walk only what the query matches.
+    cx.update(|window, cx| {
+        settings.update(cx, |this, cx| {
+            this.settings_search.update(cx, |state, cx| {
+                state.set_value("appearance", window, cx);
+            });
+        });
+    });
+    draw(&mut cx);
+    let matched = settings.update(&mut cx, |_, cx| navigation::matched_pages("appearance", cx));
+    assert!(matched.len() > 2);
+    cx.simulate_keystrokes("home");
+    draw(&mut cx);
+    assert_eq!(cursor(&settings, &cx), matched.first().copied());
+    cx.simulate_keystrokes("end");
+    draw(&mut cx);
+    assert_eq!(cursor(&settings, &cx), matched.last().copied());
+    cx.simulate_keystrokes("home pagedown");
+    draw(&mut cx);
+    assert_eq!(
+        cursor(&settings, &cx),
+        matched.get(10).or_else(|| matched.last()).copied()
+    );
+}
+
+#[gpui::test]
+fn typing_on_a_switch_goes_to_the_search(cx: &mut TestAppContext) {
+    let (settings, mut cx) = opened(cx);
+    cx.update(|_, cx| {
+        settings.update(cx, |this, cx| {
+            this.navigate_to(SettingsPage::NotificationsWater, cx);
+        });
+    });
+    draw(&mut cx);
+
+    // Tab from the search lands on the Water reminder switch.
+    cx.simulate_keystrokes("tab");
+    draw(&mut cx);
+    cx.update(|window, cx| {
+        assert!(
+            !settings.read(cx).search_focus(cx).is_focused(window),
+            "Tab left the search for the switch"
+        );
+        assert!(
+            !window
+                .context_stack()
+                .iter()
+                .any(|context| context.contains("Input")),
+            "the keyboard is not on a text field"
+        );
+    });
+
+    cx.simulate_input("theme");
+    draw(&mut cx);
+    let query = settings.read_with(&cx, |this, cx| {
+        this.settings_search.read(cx).value().to_string()
+    });
+    assert_eq!(query, "theme", "typing on the switch fills the search");
+    cx.update(|window, cx| {
+        assert!(
+            settings.read(cx).search_focus(cx).is_focused(window),
+            "focus is back in the search field"
+        );
+    });
+    let matched = settings.update(&mut cx, |_, cx| navigation::matched_pages("theme", cx));
+    assert!(matched.contains(&SettingsPage::AppearanceThemes));
+    assert!(!matched.contains(&SettingsPage::NotificationsWater));
 }

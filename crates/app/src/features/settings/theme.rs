@@ -935,6 +935,7 @@ impl SettingsView {
                     })
                     .child(
                         ActionButton::new("theme-import")
+                            .focus_stop()
                             .small()
                             .icon(Icon::new(IconName::Download))
                             .label(language::text(cx, "settings.appearance.theme.import"))
@@ -943,6 +944,7 @@ impl SettingsView {
                     .when_some(themes::app_themes_dir(), |d, dir| {
                         d.child(
                             ActionButton::new("theme-folder")
+                                .focus_stop()
                                 .small()
                                 .secondary()
                                 .icon(Icon::new(IconName::FolderOpen))
@@ -1179,6 +1181,7 @@ impl SettingsView {
                     .gap_2()
                     .child(
                         ActionButton::new("background-change")
+                            .focus_stop()
                             .small()
                             .secondary()
                             .icon(Icon::new(IconName::FolderOpen))
@@ -1192,6 +1195,7 @@ impl SettingsView {
                     )
                     .child(
                         ActionButton::new("background-remove")
+                            .focus_stop()
                             .small()
                             .secondary()
                             .icon(Icon::new(IconName::Trash))
@@ -1583,6 +1587,7 @@ fn interface_size_row(size: u16, cx: &App) -> Div {
             .when(size != interface_size::DEFAULT, |d| {
                 d.child(
                     ActionButton::new("interface-reset")
+                        .focus_stop()
                         .small()
                         .secondary()
                         .label(language::text(cx, "settings.appearance.theme.size_reset"))
@@ -1601,6 +1606,7 @@ fn interface_size_row(size: u16, cx: &App) -> Div {
                     .border_color(ui::border())
                     .child(
                         ActionButton::new("interface-smaller")
+                            .focus_stop()
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(IconName::Minus))
@@ -1621,6 +1627,7 @@ fn interface_size_row(size: u16, cx: &App) -> Div {
                     )
                     .child(
                         ActionButton::new("interface-bigger")
+                            .focus_stop()
                             .xsmall()
                             .ghost()
                             .icon(Icon::new(IconName::Plus))
@@ -1655,6 +1662,7 @@ fn sky(theme: &themes::Theme) -> Option<(u32, u32)> {
 /// Share, on a theme of the app's own (`.gentletheme`).
 fn share_button(index: usize, cx: &mut Context<SettingsView>) -> ActionButton {
     ActionButton::new(("theme-share", index))
+        .focus_stop()
         .secondary()
         .xsmall()
         .icon(Icon::new(IconName::Share2))

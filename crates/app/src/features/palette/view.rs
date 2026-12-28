@@ -27,7 +27,7 @@ impl PaletteView {
             .flex_wrap()
             .flex_none()
             .border_b_1()
-            .border_color(ui::border())
+            .border_color(ui::hairline())
             .children(CATEGORIES.iter().map(|category| {
                 let category = *category;
                 let label = category.label(cx);
@@ -39,18 +39,18 @@ impl PaletteView {
                     .aria_selected(active)
                     .debug_selector(move || format!("palette-cat-{category:?}"))
                     .flex_none()
-                    .h(rems(28. / 16.))
+                    .h(rems(26. / 16.))
                     .px_3()
                     .flex()
                     .items_center()
-                    .rounded_full()
+                    .rounded_md()
                     .border_1()
                     .text_size(rems(13. / 16.))
                     .cursor_pointer()
                     .when(active, |d| {
-                        d.bg(ui::accent().opacity(0.14))
-                            .border_color(ui::accent().opacity(0.45))
-                            .text_color(ui::accent())
+                        d.bg(ui::selection_plate())
+                            .border_color(ui::hairline())
+                            .text_color(ui::fg())
                     })
                     .when(!active, |d| {
                         d.border_color(gpui_kit::transparent_black())
@@ -89,14 +89,13 @@ impl PaletteView {
             .aria_selected(selected)
             .group("palette-row")
             .relative()
-            .h(rems(44. / 16.))
+            .h(rems(40. / 16.))
             .flex_none()
-            .pl_3()
-            .pr_2()
-            .gap_3()
+            .px_2()
+            .gap_2()
             .rounded_lg()
             .when(!pending, |d| d.cursor_pointer())
-            .when(selected, |d| d.bg(ui::raised()))
+            .when(selected, |d| d.bg(ui::selection_plate()))
             .when(!selected && !pending, |d| {
                 d.hover(|s| s.bg(ui::surface_hover()))
             })
@@ -105,21 +104,9 @@ impl PaletteView {
                     Self::run(&action, pending, cx);
                 }
             }))
-            .when(selected, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(rems(11. / 16.))
-                        .h(rems(22. / 16.))
-                        .w(rems(3. / 16.))
-                        .rounded_full()
-                        .bg(ui::accent()),
-                )
-            })
             .child(
                 div()
-                    .size(rems(28. / 16.))
+                    .size(rems(26. / 16.))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -166,7 +153,7 @@ impl PaletteView {
                                 .overflow_hidden()
                                 .text_ellipsis()
                                 .whitespace_nowrap()
-                                .text_size(rems(14. / 16.))
+                                .text_size(rems(13. / 16.))
                                 .text_color(if pending { ui::faint() } else { ui::fg() })
                                 .child(row.title.clone()),
                         )
@@ -400,30 +387,30 @@ impl Render for PaletteView {
         );
         let panel = v_flex()
             .id("palette")
-            .w(rems(680. / 16.))
-            .h(rems(560. / 16.))
+            .w(rems(640. / 16.))
+            .h(rems(520. / 16.))
             .max_w_full()
             .max_h_full()
             .rounded_2xl()
             .border_1()
-            .border_color(ui::border_strong())
+            .border_color(ui::hairline())
             .bg(ui::screen_bg())
-            .shadow_2xl()
+            .shadow(ui::modal_shadow())
             .overflow_hidden()
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 h_flex()
-                    .h(rems(56. / 16.))
+                    .h(rems(54. / 16.))
                     .flex_none()
-                    .px_4()
+                    .px_5()
                     .gap_3()
                     .border_b_1()
-                    .border_color(ui::border())
+                    .border_color(ui::hairline())
                     .child(Icon::new(IconName::Search).text_color(ui::muted()))
                     .child(
                         div()
                             .flex_1()
-                            .text_size(rems(1.))
+                            .text_size(rems(15. / 16.))
                             .child(Input::new(&self.query).appearance(false)),
                     )
                     .child(
@@ -450,12 +437,12 @@ impl Render for PaletteView {
             )
             .child(
                 h_flex()
-                    .h(rems(44. / 16.))
+                    .h(rems(40. / 16.))
                     .flex_none()
                     .px_4()
                     .gap_4()
                     .border_t_1()
-                    .border_color(ui::border())
+                    .border_color(ui::hairline())
                     .child(
                         ui::hint_row([
                             ui::hint(

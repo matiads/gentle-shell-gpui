@@ -181,6 +181,7 @@ impl SettingsView {
                 .mt_3()
                 .child(
                     ActionButton::new("changelog-refresh")
+                        .focus_stop()
                         .secondary()
                         .small()
                         .icon(Icon::new(IconName::RefreshCw))
@@ -190,6 +191,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new("changelog-source")
+                        .focus_stop()
                         .secondary()
                         .small()
                         .icon(Icon::new(IconName::ExternalLink))

@@ -135,6 +135,7 @@ impl SettingsView {
                 h_flex().when(offer_update, |d| {
                     d.child(
                         ActionButton::new("update-packages")
+                            .focus_stop()
                             .small()
                             .secondary()
                             .icon(Icon::new(IconName::ArrowUp))
@@ -199,6 +200,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new(("remove-package", i))
+                        .focus_stop()
                         .xsmall()
                         .secondary()
                         .icon(Icon::new(IconName::Trash))
@@ -228,6 +230,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new("install-package")
+                        .focus_stop()
                         .primary()
                         .icon(Icon::new(IconName::ArrowDown))
                         .label(language::text(cx, "settings.extensions.install"))

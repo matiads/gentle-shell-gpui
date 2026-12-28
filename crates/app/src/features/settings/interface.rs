@@ -625,6 +625,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new("layout-reset-preset")
+                        .focus_stop()
                         .secondary()
                         .xsmall()
                         .icon(Icon::new(IconName::RefreshCw))
@@ -907,6 +908,7 @@ impl SettingsView {
                                     "layout-placement",
                                     (tool as usize) * 4 + placement as usize,
                                 ))
+                                .focus_stop()
                                 .ghost()
                                 .xsmall()
                                 .selected(selected == placement)

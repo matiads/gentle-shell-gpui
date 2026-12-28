@@ -483,6 +483,7 @@ impl SettingsView {
                     .when(state.source != Source::Bundled, |row| {
                         row.child(
                             ActionButton::new("runs-on-engram-change")
+                                .focus_stop()
                                 .secondary()
                                 .small()
                                 .label(language::text(cx, "settings.general.runs_on.engram_change"))

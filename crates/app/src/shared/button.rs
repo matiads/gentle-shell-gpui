@@ -79,6 +79,9 @@ pub struct ActionButton {
     open: Option<bool>,
     disabled: bool,
     loading: bool,
+    /// Whether Tab reaches this button and Enter or Space press it; off by
+    /// default so screens that manage focus themselves keep their own order.
+    focus_stop: bool,
     icon: Option<Icon>,
     large_icon: bool,
     label: Option<SharedString>,
@@ -104,6 +107,7 @@ impl ActionButton {
             open: None,
             disabled: false,
             loading: false,
+            focus_stop: false,
             icon: None,
             large_icon: false,
             label: None,
@@ -229,6 +233,14 @@ impl ActionButton {
     /// Working: a spinner takes the icon's place and clicks wait.
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
+        self
+    }
+
+    /// Make this button a tab stop while it can act, and let Enter or Space
+    /// press it. Opt-in: screens that own their focus order (such as the Bots
+    /// sheet) leave every button as it was.
+    pub fn focus_stop(mut self) -> Self {
+        self.focus_stop = true;
         self
     }
 
@@ -400,6 +412,33 @@ impl RenderOnce for ActionButton {
                     .when(selected, |d| d.bg(accent.opacity(0.14)))
                     .border_color(gpui_kit::transparent_black()),
             })
+            .when(self.focus_stop && interactive, |d| {
+                let handler = on_click.clone();
+                d.tab_index(0)
+                    .focus_visible(|style| style.border_color(ui::petal()))
+                    .on_key_down(move |event, window, cx| {
+                        let keystroke = &event.keystroke;
+                        if (keystroke.key == "enter" || keystroke.key == "space")
+                            && !keystroke.modifiers.modified()
+                        {
+                            if let Some(handler) = &handler {
+                                handler(&ClickEvent::default(), window, cx);
+                            }
+                            cx.stop_propagation();
+                        }
+                    })
+                    // GPUI already records a focused click's Enter/Space down
+                    // for its own key-up click; stop the release from running
+                    // the handler a second time.
+                    .capture_key_up(|event, _, cx| {
+                        let keystroke = &event.keystroke;
+                        if (keystroke.key == "enter" || keystroke.key == "space")
+                            && !keystroke.modifiers.modified()
+                        {
+                            cx.stop_propagation();
+                        }
+                    })
+            })
             .when(interactive, |d| {
                 d.cursor_pointer()
                     .map(|d| match self.variant {
@@ -477,14 +516,128 @@ mod tests {
     use gpui_kit::assets::IconName;
     use gpui_kit::component::{Icon, Selectable as _};
     use gpui_kit::{
-        Context, IntoElement, KeyBinding, ParentElement as _, Render, TestAppContext, Window,
-        actions, div,
+        Context, IntoElement, KeyBinding, ParentElement as _, Render, Styled as _, TestAppContext,
+        Window, actions, div,
     };
     use serde_json::{Value, json};
 
     use super::ActionButton;
 
     actions!(action_button_test, [Run]);
+
+    struct FocusHost {
+        plain: usize,
+        stop: usize,
+        disabled: usize,
+        loading: usize,
+    }
+
+    impl Render for FocusHost {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .child(
+                    ActionButton::new("plain")
+                        .label("Plain")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.plain += 1;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    ActionButton::new("stop")
+                        .focus_stop()
+                        .label("Stop")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.stop += 1;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    ActionButton::new("disabled")
+                        .focus_stop()
+                        .label("Disabled")
+                        .disabled(true)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.disabled += 1;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    ActionButton::new("loading")
+                        .focus_stop()
+                        .label("Loading")
+                        .loading(true)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.loading += 1;
+                            cx.notify();
+                        })),
+                )
+        }
+    }
+
+    fn draw(cx: &mut gpui_kit::VisualTestContext) {
+        for _ in 0..2 {
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+        }
+    }
+
+    /// Only a button that opted in is a tab stop, and only while it can act:
+    /// Enter and Space press it once, and a plain button is left out.
+    #[gpui::test]
+    fn focus_stop_makes_a_button_reachable_and_pressable_by_keyboard(cx: &mut TestAppContext) {
+        cx.update(gpui_kit::init);
+        let (host, mut cx) = cx.add_window_view(|_, _| FocusHost {
+            plain: 0,
+            stop: 0,
+            disabled: 0,
+            loading: 0,
+        });
+        draw(&mut cx);
+
+        cx.update(|window, cx| window.focus_next(cx));
+        draw(&mut cx);
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.stop, 1,
+                "Enter keydown presses the opted-in button once"
+            );
+            assert_eq!(host.plain, 0, "a plain button is not a tab stop");
+            assert_eq!(host.disabled, 0);
+            assert_eq!(host.loading, 0);
+        });
+        let enter = gpui_kit::Keystroke::parse("enter").unwrap();
+        cx.simulate_event(gpui_kit::KeyUpEvent { keystroke: enter });
+        draw(&mut cx);
+        host.read_with(cx, |host, _| {
+            assert_eq!(host.stop, 1, "releasing Enter does not press it again");
+        });
+
+        cx.simulate_keystrokes("space");
+        let space = gpui_kit::Keystroke::parse("space").unwrap();
+        cx.simulate_event(gpui_kit::KeyUpEvent { keystroke: space });
+        draw(&mut cx);
+        host.read_with(cx, |host, _| {
+            assert_eq!(host.stop, 2, "Space presses it too, once");
+        });
+
+        // The disabled and loading buttons are skipped; Tab wraps to the one
+        // usable stop and pressing it again still works.
+        cx.update(|window, cx| window.focus_next(cx));
+        draw(&mut cx);
+        cx.simulate_keystrokes("enter");
+        draw(&mut cx);
+        host.read_with(cx, |host, _| {
+            assert_eq!(host.stop, 3);
+            assert_eq!(host.disabled, 0);
+            assert_eq!(host.loading, 0);
+            assert_eq!(host.plain, 0);
+        });
+    }
 
     struct Host;
 

@@ -14,6 +14,7 @@ pub(super) fn devices(view: &SettingsView, cx: &mut Context<SettingsView>) -> Di
     v_flex().gap_3().child(view.devices_section(cx)).child(
         h_flex().child(
             ActionButton::new("devices-maestro-settings")
+                .focus_stop()
                 .secondary()
                 .small()
                 .icon(Icon::new(IconName::ArrowUpRight))

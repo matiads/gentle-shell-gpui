@@ -237,6 +237,7 @@ impl SettingsView {
             actions()
                 .child(
                     ActionButton::new("settings-reload-keymap")
+                        .focus_stop()
                         .secondary()
                         .small()
                         .icon(Icon::new(IconName::RefreshCw))
@@ -245,6 +246,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new("settings-open-keymap")
+                        .focus_stop()
                         .primary()
                         .small()
                         .icon(Icon::new(IconName::ExternalLink))
@@ -290,6 +292,7 @@ impl SettingsView {
                     .child(
                         actions().mt_2().child(
                             ActionButton::new("shortcuts-open-keymap")
+                                .focus_stop()
                                 .secondary()
                                 .small()
                                 .label(language::text(cx, "settings.keyboard.open_keymap"))
@@ -374,6 +377,7 @@ impl SettingsView {
                     .child(div().flex_1())
                     .child(
                         ActionButton::new("shortcut-capture-save")
+                            .focus_stop()
                             .primary()
                             .small()
                             .label(language::text(cx, "settings.keyboard.shortcuts.save"))
@@ -525,6 +529,7 @@ impl SettingsView {
                     .gap_0p5()
                     .child(
                         ActionButton::new(id("change"))
+                            .focus_stop()
                             .ghost()
                             .xsmall()
                             .selected(capturing)
@@ -537,6 +542,7 @@ impl SettingsView {
                     )
                     .child(
                         ActionButton::new(id("reset"))
+                            .focus_stop()
                             .debug_selector({
                                 let action = row.action.clone();
                                 move || format!("shortcut-reset-{action}")
@@ -557,6 +563,7 @@ impl SettingsView {
                     )
                     .child(
                         ActionButton::new(id("unbind"))
+                            .focus_stop()
                             .ghost()
                             .xsmall()
                             .icon(Icon::new(IconName::Unlink))

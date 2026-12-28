@@ -75,6 +75,7 @@ pub(super) fn backend_updates_section(
         card.child(
             actions().mt_2().child(
                 ActionButton::new("shell-update-check")
+                    .focus_stop()
                     .small()
                     .secondary()
                     .icon(Icon::new(IconName::RefreshCw))
