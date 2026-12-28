@@ -2175,4 +2175,71 @@ pub(super) mod tests {
         });
         assert!(!at_home(&workspace, &mut cx));
     }
+
+    /// The leader guide stays on at the Command center: its keys show and
+    /// Esc gives the keyboard back, as in any shown tab. The Command center is
+    /// no tab, and its focus-lost fallback used to take the keyboard back to
+    /// its field and cancel the guide on the next frame.
+    #[gpui::test]
+    fn the_leader_guide_parks_and_cancels_at_the_command_center(cx: &mut TestAppContext) {
+        use gentle_core::keymap;
+        let (workspace, mut cx, _) = launched(cx);
+        assert!(at_home(&workspace, &mut cx));
+        // A keymap like a person's: their leader and a choice under it.
+        cx.update(|_, cx| {
+            let user = keymap::parse(
+                r#"{"leader": "ctrl-b", "bindings": [
+                    {"keys": "leader shift-q", "action": "gentle::ToggleFloatingTerminal"},
+                    {"keys": "ctrl-b", "action": null, "context": "Input"}
+                ]}"#,
+            );
+            crate::app::bind_keys_from(user, cx);
+        });
+        // The subscriptions `Workspace::new` makes in a real window, which
+        // this test workspace is built without.
+        cx.update(|window, cx| {
+            workspace.update(cx, |_, cx| {
+                super::leader::watch_leader_keys(cx.weak_entity(), cx).detach();
+            });
+            workspace.update(cx, |_, cx| {
+                super::super::Workspace::watch_lost_focus(window, cx).detach();
+            });
+            window.activate_window();
+        });
+        // The keyboard on the Command center's field, as the person has it.
+        act(&workspace, &mut cx, |ws, window, cx| {
+            if let Some((view, _)) = ws.command_center.as_ref() {
+                let view = view.clone();
+                view.update(cx, |cc, cx| cc.focus_message(window, cx));
+            }
+        });
+        cx.simulate_keystrokes("ctrl-b");
+        cx.run_until_parked();
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                let _ = window.draw(cx);
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|window, cx| {
+            let ws = workspace.read(cx);
+            assert!(ws.leader.is_some(), "the guide is on");
+            assert!(ws.pane_mode_focus.is_focused(window), "keyboard parked");
+            assert!(ws.which_key_hint(cx).is_some(), "the guide shows its keys");
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+            assert!(workspace.read(cx).leader.is_none(), "Esc ends the guide");
+        });
+        assert!(at_home(&workspace, &mut cx), "still at the Command center");
+        cx.update(|window, cx| {
+            assert!(
+                keyboard_there(workspace.read(cx), window, cx),
+                "the keyboard is back on the field"
+            );
+        });
+    }
 }

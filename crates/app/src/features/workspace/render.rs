@@ -630,9 +630,15 @@ impl Render for Workspace {
             // workspace's root keeps tracking the workspace's handle instead:
             // the choice gives the keyboard back to it and dispatches before
             // another frame is drawn, so it must stay in the frame (#830).
-            .when(self.leader.is_some() && self.tab().is_some(), |this| {
-                this.track_focus(&self.pane_mode_focus)
-            })
+            // So must the Command center's, which is no tab either: the
+            // focus-lost fallback would take the keyboard back to it and
+            // cancel the guide on the next frame.
+            .when(
+                self.leader.is_some()
+                    && (self.tab().is_some()
+                        || (self.home.is_some() && self.selected_machine.is_none())),
+                |this| this.track_focus(&self.pane_mode_focus),
+            )
             .when(self.pane_mode, |this| {
                 this.track_focus(&self.pane_mode_focus)
                     .capture_key_down(cx.listener(|this, _: &KeyDownEvent, _, cx| {
