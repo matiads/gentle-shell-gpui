@@ -2132,8 +2132,15 @@ mod tests {
 
         cx.simulate_keystrokes("tab");
         draw(&mut cx);
-        cx.update(|window, _| {
-            assert!(search.is_focused(window), "Tab stayed in the screen");
+        cx.update(|window, cx| {
+            assert!(
+                !search.is_focused(window),
+                "Tab leaves the search for a control of the screen"
+            );
+            assert!(
+                window.focused(cx).is_some(),
+                "a control of the screen has the keyboard"
+            );
         });
 
         cx.simulate_keystrokes("escape");
