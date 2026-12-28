@@ -597,13 +597,27 @@ fn nav_row(
         .test_support()
 }
 
-fn navigation_items(selected: SettingsPage, query: &str, cx: &mut Context<SettingsView>) -> Div {
+/// The pages the rail lists for `query`, in order: every page while the
+/// search is empty, else those whose name matches.
+pub(super) fn matched_pages(query: &str, cx: &mut Context<SettingsView>) -> Vec<SettingsPage> {
     let text = |key: &'static str| language::text(cx, key);
-    let matches: Vec<_> = SettingsPage::ALL
+    SettingsPage::ALL
         .into_iter()
         .filter(|page| page.matches_query(query, &text))
-        .collect();
+        .collect()
+}
+
+fn navigation_items(
+    selected: SettingsPage,
+    cursor: Option<SettingsPage>,
+    query: &str,
+    cx: &mut Context<SettingsView>,
+) -> Div {
+    let matches = matched_pages(query, cx);
     let searching = !query.trim().is_empty();
+    // The row the keyboard is on: the cursor the arrows move, else the page
+    // shown.
+    let shown = cursor.unwrap_or(selected);
 
     let mut list = v_flex().gap_0p5().when(matches.is_empty(), |list| {
         list.child(
@@ -623,14 +637,18 @@ fn navigation_items(selected: SettingsPage, query: &str, cx: &mut Context<Settin
         let Some(&first) = pages.first() else {
             continue;
         };
-        let current = selected.category() == category;
+        let current = shown.category() == category;
         let unfolds = category.unfolds();
         // Unfolded while one of its pages is shown, or while searching (then
         // only the pages that match).
         let open = unfolds && (current || searching);
         // Its own page when it has one; otherwise stay on the page shown, or
         // go to its first.
-        let target = if current { selected } else { first };
+        let target = if selected.category() == category {
+            selected
+        } else {
+            first
+        };
         list = list.child(nav_row(
             category.id(),
             Some(category.icon()),
@@ -645,7 +663,7 @@ fn navigation_items(selected: SettingsPage, query: &str, cx: &mut Context<Settin
                     page.id(),
                     None,
                     language::text(cx, page.label()),
-                    page == selected,
+                    page == shown,
                     None,
                     cx.listener(move |this, _, _, cx| this.navigate_to(page, cx)),
                 ));
@@ -658,6 +676,7 @@ fn navigation_items(selected: SettingsPage, query: &str, cx: &mut Context<Settin
 /// Persistent desktop navigation with inline search.
 pub(super) fn sidebar(
     selected: SettingsPage,
+    cursor: Option<SettingsPage>,
     filter: &Entity<InputState>,
     cx: &mut Context<SettingsView>,
 ) -> impl IntoElement {
@@ -692,7 +711,7 @@ pub(super) fn sidebar(
                 .scroll_y()
                 .px_2()
                 .pb_2()
-                .child(navigation_items(selected, &query, cx)),
+                .child(navigation_items(selected, cursor, &query, cx)),
         )
 }
 
@@ -700,6 +719,7 @@ pub(super) fn sidebar(
 /// The same search field and navigation actions are reused in both layouts.
 pub(super) fn compact(
     selected: SettingsPage,
+    cursor: Option<SettingsPage>,
     filter: &Entity<InputState>,
     expanded: bool,
     cx: &mut Context<SettingsView>,
@@ -740,7 +760,7 @@ pub(super) fn compact(
                     .id("settings-compact-scroll")
                     .max_h(rems(260. / 16.))
                     .scroll_y()
-                    .child(navigation_items(selected, &query, cx)),
+                    .child(navigation_items(selected, cursor, &query, cx)),
             )
         })
 }
