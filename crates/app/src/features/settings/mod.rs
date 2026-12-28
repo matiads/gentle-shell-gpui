@@ -544,6 +544,25 @@ impl SettingsView {
         true
     }
 
+    /// Tab and Shift+Tab walk the tab stops the screen draws (the search
+    /// field, options, switches, sliders, buttons).
+    fn on_screen_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        if keystroke.key != "tab"
+            || keystroke.modifiers.control
+            || keystroke.modifiers.alt
+            || keystroke.modifiers.platform
+        {
+            return;
+        }
+        if keystroke.modifiers.shift {
+            window.focus_prev(cx);
+        } else {
+            window.focus_next(cx);
+        }
+        cx.stop_propagation();
+    }
+
     fn navigate_to(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
         self.nav_cursor = None;
         self.compact_categories_open = false;

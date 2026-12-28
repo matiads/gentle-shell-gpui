@@ -1473,6 +1473,8 @@ fn segmented_options(
 ) -> Stateful<Div> {
     use gpui_kit::{InteractiveElement as _, StatefulInteractiveElement as _};
     let on_select = std::rc::Rc::new(on_select);
+    let options: Vec<_> = options.collect();
+    let count = options.len();
     div()
         .id(id)
         .role(Role::TabList)
@@ -1487,14 +1489,42 @@ fn segmented_options(
         .bg(well())
         .border_1()
         .border_color(border())
-        .children(options.enumerate().map(|(i, (icon, label))| {
+        .children(options.into_iter().enumerate().map(|(i, (icon, label))| {
             let active = Some(i) == selected;
             let on_select = on_select.clone();
+            let on_select_keys = on_select.clone();
             div()
                 .id((id, i))
                 .role(Role::Tab)
                 .aria_label(label.clone())
                 .aria_selected(active)
+                // Tab reaches every option and Enter or Space picks it: while
+                // focused, GPUI turns them into the click the mouse makes.
+                // ←/→ pick a neighbour without leaving the group.
+                .tab_index(0)
+                .focus_visible(|style| style.border_color(petal()))
+                .on_key_down(move |event, window, cx| {
+                    let keystroke = &event.keystroke;
+                    if keystroke.modifiers.modified() || count == 0 {
+                        return;
+                    }
+                    let step: isize = match keystroke.key.as_str() {
+                        "enter" | "space" => {
+                            on_select_keys(&i, window, cx);
+                            cx.stop_propagation();
+                            return;
+                        }
+                        "left" => -1,
+                        "right" => 1,
+                        _ => return,
+                    };
+                    let at = selected.unwrap_or(0) as isize;
+                    let next = (at + step).rem_euclid(count as isize) as usize;
+                    if Some(next) != selected {
+                        on_select_keys(&next, window, cx);
+                    }
+                    cx.stop_propagation();
+                })
                 .flex()
                 .flex_row()
                 .items_center()
@@ -3155,5 +3185,91 @@ mod tests {
         assert_eq!(code_rems(12.), rems(24. / 16.));
 
         drop(guard);
+    }
+
+    /// A segmented group's options are tab stops: Enter or Space picks the
+    /// focused one, and ←/→ pick a neighbour from the chosen one.
+    mod segmented_keys {
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        use gpui_kit::{
+            Context, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
+            VisualTestContext, Window, div,
+        };
+
+        use super::super::segmented;
+
+        struct Host {
+            picked: Rc<RefCell<Vec<usize>>>,
+            selected: usize,
+        }
+
+        impl Render for Host {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                let picked = self.picked.clone();
+                div().size_full().child(segmented(
+                    "seg",
+                    "Group",
+                    &["One", "Two", "Three"],
+                    Some(self.selected),
+                    cx.listener(move |this, index: &usize, _, cx| {
+                        picked.borrow_mut().push(*index);
+                        this.selected = *index;
+                        cx.notify();
+                    }),
+                ))
+            }
+        }
+
+        fn draw(cx: &mut VisualTestContext) {
+            for _ in 0..2 {
+                cx.run_until_parked();
+                cx.update(|window, cx| {
+                    let _ = window.draw(cx);
+                });
+            }
+        }
+
+        fn focus_next(cx: &mut VisualTestContext) {
+            cx.update(|window, cx| window.focus_next(cx));
+            cx.run_until_parked();
+            draw(cx);
+        }
+
+        fn keys(cx: &mut VisualTestContext, keys: &str) {
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            draw(cx);
+        }
+
+        #[gpui::test]
+        fn enter_space_and_arrows_work_the_group(cx: &mut TestAppContext) {
+            cx.update(|cx| {
+                gpui_kit::init(cx);
+                cx.set_reduce_motion(true);
+            });
+            let picked = Rc::new(RefCell::new(Vec::new()));
+            let (host, mut cx) = cx.add_window_view(|_, _| Host {
+                picked: picked.clone(),
+                selected: 0,
+            });
+            let _ = host;
+            draw(&mut cx);
+
+            // Tab reaches the first option and Enter picks it.
+            focus_next(&mut cx);
+            keys(&mut cx, "enter");
+            assert_eq!(*picked.borrow(), vec![0], "Enter picks the focused option");
+
+            // Tab reaches the next one and Space picks it.
+            focus_next(&mut cx);
+            keys(&mut cx, "space");
+            assert_eq!(*picked.borrow(), vec![0, 1], "Space picks the next one");
+
+            // ← moves the choice from the one chosen, without the mouse.
+            keys(&mut cx, "left");
+            assert_eq!(*picked.borrow(), vec![0, 1, 0], "← picks the one before");
+        }
     }
 }
