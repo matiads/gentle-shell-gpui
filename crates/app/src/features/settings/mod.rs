@@ -88,6 +88,9 @@ pub struct SettingsView {
     /// reference back to the workspace).
     _workspace_sub: Subscription,
     _capture_keys: Subscription,
+    /// If the focused control disappears while this screen is still shown,
+    /// the keyboard goes back to its search field instead of nowhere.
+    _focus_lost: Subscription,
     /// The two independently editable presentation presets.
     layout_profiles: LayoutProfiles,
     page: SettingsPage,
@@ -180,6 +183,46 @@ pub struct SettingsView {
 }
 
 impl EventEmitter<SettingsEvent> for SettingsView {}
+
+/// The character a keystroke types, for type-to-search: none for shortcut
+/// keys, arrows, whitespace, or anything held with control, alt or platform.
+fn printable_key(keystroke: &Keystroke) -> Option<char> {
+    let modifiers = &keystroke.modifiers;
+    if modifiers.control || modifiers.alt || modifiers.platform || modifiers.function {
+        return None;
+    }
+    if matches!(
+        keystroke.key.as_str(),
+        "space"
+            | "enter"
+            | "tab"
+            | "escape"
+            | "up"
+            | "down"
+            | "left"
+            | "right"
+            | "pageup"
+            | "pagedown"
+            | "home"
+            | "end"
+            | "backspace"
+            | "delete"
+            | "insert"
+    ) {
+        return None;
+    }
+    let text = keystroke
+        .key_char
+        .as_deref()
+        .filter(|text| !text.is_empty())
+        .unwrap_or(keystroke.key.as_str());
+    let mut chars = text.chars();
+    let typed = chars.next()?;
+    if chars.next().is_some() || typed.is_control() || typed.is_whitespace() {
+        return None;
+    }
+    Some(typed)
+}
 
 impl SettingsView {
     pub fn new(
@@ -277,6 +320,12 @@ impl SettingsView {
         let setup_sub = cx.subscribe(&setup, |_, _, event, cx| {
             cx.emit(SettingsEvent::Setup(event.clone()));
         });
+        let focus_lost_subscription = cx.on_focus_lost(window, |this, window, cx| {
+            if window.focused(cx).is_none() {
+                this.settings_search
+                    .update(cx, |state, cx| state.focus(window, cx));
+            }
+        });
         let mut this = Self {
             cwd,
             tab_layout,
@@ -317,6 +366,7 @@ impl SettingsView {
                             s.capture_key(&event.keystroke, cx)
                                 || s.fonts_key(&event.keystroke, window, cx)
                                 || s.nav_key(&event.keystroke, window, cx)
+                                || s.type_to_search(&event.keystroke, window, cx)
                         })
                         .unwrap_or(false)
                     {
@@ -324,6 +374,7 @@ impl SettingsView {
                     }
                 })
             },
+            _focus_lost: focus_lost_subscription,
             compact_categories_open: false,
             snapshot: None,
             package,
@@ -493,8 +544,10 @@ impl SettingsView {
 
     /// Reuse a single navigation path for the sidebar, compact picker and search.
     /// ↑/↓ while the search field has the keyboard move a cursor over the
-    /// pages the rail lists, wrapping at either end; Enter opens the page the
-    /// cursor points at. False for every key this screen does not take.
+    /// pages the rail lists, wrapping at either end; PageUp/PageDown move ten
+    /// at a time, clamped to the ends; Home/End go to the first/last; Enter
+    /// opens the page the cursor points at. False for every key this screen
+    /// does not take.
     fn nav_key(
         &mut self,
         keystroke: &Keystroke,
@@ -504,9 +557,13 @@ impl SettingsView {
         if keystroke.modifiers.modified() {
             return false;
         }
-        let delta: isize = match keystroke.key.as_str() {
+        let key = keystroke.key.as_str();
+        let delta: isize = match key {
             "up" => -1,
             "down" => 1,
+            "pageup" => -10,
+            "pagedown" => 10,
+            "home" | "end" => 0,
             _ => return false,
         };
         let searching = self
@@ -522,16 +579,55 @@ impl SettingsView {
         if matches.is_empty() {
             return false;
         }
+        let last = matches.len() - 1;
         let at = self
             .nav_cursor
             .and_then(|cursor| matches.iter().position(|page| *page == cursor));
-        self.nav_cursor = Some(match at {
-            Some(index) => {
-                matches[(index as isize + delta).rem_euclid(matches.len() as isize) as usize]
-            }
-            None if delta > 0 => matches[0],
-            None => matches[matches.len() - 1],
+        let index = match key {
+            "home" => 0,
+            "end" => last,
+            "up" | "down" => match at {
+                Some(index) => (index as isize + delta).rem_euclid(matches.len() as isize) as usize,
+                None if delta > 0 => 0,
+                None => last,
+            },
+            _ => match at {
+                Some(index) => (index as isize + delta).clamp(0, last as isize) as usize,
+                None if delta > 0 => 0,
+                None => last,
+            },
+        };
+        self.nav_cursor = Some(matches[index]);
+        cx.notify();
+        true
+    }
+
+    /// Typing while a control that is not a text field has the keyboard (a
+    /// switch, slider, option or button) sends the keystroke to the search
+    /// field instead: focus moves there and the character is appended, and
+    /// the keystroke is consumed so it does not also press the control.
+    fn type_to_search(
+        &mut self,
+        keystroke: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(typed) = printable_key(keystroke) else {
+            return false;
+        };
+        let stack = window.context_stack();
+        if !stack.iter().any(|context| context.contains("Settings"))
+            || stack.iter().any(|context| context.contains("Input"))
+        {
+            return false;
+        }
+        self.settings_search.update(cx, |state, cx| {
+            let mut value = state.value().to_string();
+            value.push(typed);
+            state.set_value(value, window, cx);
+            state.focus(window, cx);
         });
+        self.nav_cursor = None;
         cx.notify();
         true
     }

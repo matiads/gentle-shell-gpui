@@ -505,6 +505,7 @@ fn search_field(filter: &Entity<InputState>, query: &str, cx: &mut Context<Setti
         .when(!query.is_empty(), |field| {
             field.child(
                 ActionButton::new("settings-search-clear")
+                    .focus_stop()
                     .ghost()
                     .xsmall()
                     .icon(Icon::new(IconName::X))
@@ -539,34 +540,22 @@ fn nav_row(
         .debug_selector(move || id.to_string())
         .w_full()
         .rounded_md()
+        .border_1()
+        .border_color(gpui_kit::transparent_black())
         .cursor_pointer()
         .hover(|row| row.bg(ui::surface_hover()))
-        .when(active, |row| row.bg(ui::accent().opacity(0.12)))
+        .when(active, |row| {
+            row.bg(ui::selection_plate())
+                .border_color(ui::hairline_strong())
+        })
         .on_click(on_click)
         .child(
             h_flex()
                 .items_center()
                 .gap_2()
+                .h(rems(if nested { 28. } else { 30. } / 16.))
                 .px_2()
-                .py(if nested {
-                    rems(6. / 16.)
-                } else {
-                    rems(8. / 16.)
-                })
                 .when(nested, |row| row.pl(rems(34. / 16.)))
-                .when(!nested, |row| {
-                    row.child(
-                        div()
-                            .w(rems(3. / 16.))
-                            .h(rems(20. / 16.))
-                            .rounded_full()
-                            .bg(if active {
-                                ui::accent()
-                            } else {
-                                gpui_kit::transparent_black()
-                            }),
-                    )
-                })
                 .children(icon.map(|icon| {
                     Icon::new(icon).small().text_color(if active {
                         ui::accent()
@@ -579,7 +568,7 @@ fn nav_row(
                         .flex_1()
                         .min_w_0()
                         .truncate()
-                        .text_sm()
+                        .text_size(rems(13. / 16.))
                         .text_color(if active { ui::fg() } else { ui::muted() })
                         .when(active, |title| title.font_weight(FontWeight::SEMIBOLD))
                         .child(label),
@@ -684,15 +673,17 @@ pub(super) fn sidebar(
 
     v_flex()
         .id("settings-navigation")
-        .w(rems(220. / 16.))
+        .w(rems(236. / 16.))
         .h_full()
         .flex_shrink_0()
         .min_h_0()
         .bg(ui::surface())
+        .border_r_1()
+        .border_color(ui::hairline())
         .child(
             v_flex()
-                .px_3()
-                .pt_4()
+                .px_4()
+                .pt_5()
                 .pb_3()
                 .gap_2()
                 .child(ui::section_label(language::text(
@@ -741,6 +732,7 @@ pub(super) fn compact(
         .pb_2()
         .child(
             ActionButton::new("settings-compact-picker")
+                .focus_stop()
                 .ghost()
                 .small()
                 .icon(Icon::new(IconName::ChevronDown))

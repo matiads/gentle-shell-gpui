@@ -148,3 +148,34 @@ fn approving_the_confirmation_takes_it_and_resends(cx: &mut TestAppContext) {
     });
     assert!(cx.debug_bounds("background-confirm-card").is_none());
 }
+
+/// A focused button that removes its own row leaves the keyboard with nothing
+/// to hold it: focus goes back to the screen's search field, so typing and
+/// Escape keep reaching the screen.
+#[gpui::test]
+fn a_button_that_closes_its_own_row_returns_focus_to_the_search(cx: &mut TestAppContext) {
+    if isolate_test_homes(
+        "features::settings::background::confirm_tests::a_button_that_closes_its_own_row_returns_focus_to_the_search",
+    ) {
+        return;
+    }
+    let (settings, mut cx) = confirming("en", cx);
+    let cancel = cx.debug_bounds("background-cancel").expect("cancel");
+    cx.simulate_click(cancel.center(), Modifiers::none());
+    draw(&mut cx);
+    assert!(cx.debug_bounds("background-confirm-card").is_none());
+    cx.update(|window, cx| {
+        assert!(
+            settings.read(cx).search_focus(cx).is_focused(window),
+            "focus returns to the search field"
+        );
+    });
+
+    // The keyboard is still connected to the screen: Escape closes it.
+    cx.simulate_keystrokes("escape");
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds("settings-body").is_none(),
+        "Escape still reaches CloseOverlay"
+    );
+}

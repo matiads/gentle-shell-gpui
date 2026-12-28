@@ -56,6 +56,7 @@ fn joined_alert_control(
     let view = cx.weak_entity();
     let off = sound == notifications::AlertSound::Off;
     let picker = ActionButton::new(format!("{id}-tone"))
+        .focus_stop()
         .ghost()
         .small()
         .border_0()
@@ -104,6 +105,7 @@ fn joined_alert_control(
 
     let testing = test_running == Some(alert);
     let test = ActionButton::new(format!("{id}-test"))
+        .focus_stop()
         .ghost()
         .small()
         .border_0()

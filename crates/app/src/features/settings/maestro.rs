@@ -182,6 +182,7 @@ impl SettingsView {
         };
         let action = |id: &'static str, icon: IconName, label: String| {
             ActionButton::new(id)
+                .focus_stop()
                 .small()
                 .secondary()
                 .icon(Icon::new(icon))
@@ -280,6 +281,7 @@ impl SettingsView {
                     .when(!status.connected || status.cli.is_none(), |d| {
                         d.child(
                             ActionButton::new("maestro-install")
+                                .focus_stop()
                                 .small()
                                 .primary()
                                 .icon(Icon::new(IconName::ArrowDown))

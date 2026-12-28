@@ -156,6 +156,7 @@ impl SettingsView {
                 .mt_3()
                 .child(
                     ActionButton::new("bug-copy")
+                        .focus_stop()
                         .secondary()
                         .small()
                         .icon(Icon::new(IconName::Copy))
@@ -172,6 +173,7 @@ impl SettingsView {
                 )
                 .child(
                     ActionButton::new("bug-open")
+                        .focus_stop()
                         .primary()
                         .small()
                         .icon(Icon::new(IconName::ExternalLink))

@@ -1755,6 +1755,7 @@ fn sweep_setting_row(
     };
     let shown = format!("{id}:{label}");
     let picker = ActionButton::new(SharedString::from(id.clone()))
+        .focus_stop()
         .ghost()
         .small()
         .dropdown_caret(true)

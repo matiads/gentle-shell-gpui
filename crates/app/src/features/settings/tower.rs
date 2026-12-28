@@ -150,6 +150,7 @@ impl SettingsView {
                     .mt_3()
                     .child(
                         ActionButton::new("tower-refresh")
+                            .focus_stop()
                             .small()
                             .secondary()
                             .icon(Icon::new(IconName::RefreshCw))
@@ -165,6 +166,7 @@ impl SettingsView {
                         |d| {
                             d.child(
                                 ActionButton::new("tower-enable")
+                                    .focus_stop()
                                     .small()
                                     .primary()
                                     .icon(Icon::new(IconName::ArrowDown))

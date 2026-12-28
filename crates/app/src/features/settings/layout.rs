@@ -25,7 +25,7 @@ use crate::shared::ui;
 
 /// The row line between settings.
 fn row_line() -> Hsla {
-    ui::border().opacity(0.5)
+    ui::hairline()
 }
 
 /// A read-only fact: its name, and its value in the code font.
@@ -97,7 +97,9 @@ fn labelled(label: impl Into<SharedString>) -> Div {
     let label = label.into();
     h_flex()
         .gap_3()
-        .py_2()
+        .min_h(rems(38. / 16.))
+        .py(rems(9. / 16.))
+        .px_4()
         .items_start()
         .border_t_1()
         .border_color(row_line())
@@ -130,13 +132,14 @@ pub(super) fn section_described(
 
 fn section_head(icon: IconName, title: SharedString, description: Option<SharedString>) -> Div {
     ui::card()
-        .p_5()
+        .p_4()
         .gap_1()
-        // A soft lift off the page, so groups read as cards.
+        .border_color(ui::hairline())
+        // A small crisp lift off the page, so groups read as cards.
         .shadow(vec![BoxShadow {
-            color: ui::backdrop().opacity(0.14),
-            offset: point(px(0.), px(2.)),
-            blur_radius: px(10.),
+            color: ui::backdrop().opacity(0.35),
+            offset: point(px(0.), px(1.)),
+            blur_radius: px(3.),
             spread_radius: px(0.),
             inset: false,
         }])
@@ -185,7 +188,9 @@ pub(super) fn setting(
 ) -> Div {
     h_flex()
         .w_full()
-        .py_3()
+        .min_h(rems(38. / 16.))
+        .py(rems(9. / 16.))
+        .px_4()
         .gap_x_4()
         .gap_y_2()
         .flex_wrap()
@@ -206,7 +211,8 @@ pub(super) fn stacked(
 ) -> Div {
     v_flex()
         .w_full()
-        .py_3()
+        .py(rems(9. / 16.))
+        .px_4()
         .gap_2()
         .border_t_1()
         .border_color(row_line())

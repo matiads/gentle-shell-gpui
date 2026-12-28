@@ -249,6 +249,7 @@ impl SettingsView {
                 d.child(
                     actions().mt_2().child(
                         ActionButton::new("devices-ffmpeg")
+                            .focus_stop()
                             .small()
                             .secondary()
                             .icon(Icon::new(IconName::SquareTerminal))

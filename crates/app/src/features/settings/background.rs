@@ -415,6 +415,7 @@ impl SettingsView {
                     .gap_2()
                     .child(
                         ActionButton::new("background-confirm")
+                            .focus_stop()
                             .debug_selector(|| "background-confirm".into())
                             .primary()
                             .small()
@@ -426,6 +427,7 @@ impl SettingsView {
                     )
                     .child(
                         ActionButton::new("background-cancel")
+                            .focus_stop()
                             .debug_selector(|| "background-cancel".into())
                             .secondary()
                             .small()
@@ -478,6 +480,7 @@ impl SettingsView {
             .when(!writable && self.session.is_some(), |d| {
                 d.child(
                     ActionButton::new("persona-legacy-picker")
+                        .focus_stop()
                         .secondary()
                         .small()
                         .label(language::text(

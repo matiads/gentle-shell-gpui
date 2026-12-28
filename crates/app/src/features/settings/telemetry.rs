@@ -345,6 +345,7 @@ impl SettingsView {
         .child(
             actions().mt_3().child(
                 ActionButton::new("telemetry-docs")
+                    .focus_stop()
                     .secondary()
                     .small()
                     .icon(Icon::new(IconName::ExternalLink))

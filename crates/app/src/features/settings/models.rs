@@ -81,6 +81,7 @@ pub(super) fn providers_section(s: &Snapshot, cx: &mut Context<SettingsView>) ->
     .child(
         actions().mt_2().child(
             ActionButton::new("settings-manage-profiles")
+                .focus_stop()
                 .secondary()
                 .small()
                 .label(language::text(cx, "settings.models.manage_profiles"))

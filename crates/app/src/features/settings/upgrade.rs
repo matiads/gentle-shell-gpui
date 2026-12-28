@@ -781,6 +781,7 @@ impl SettingsView {
                     d.child(
                         h_flex().pt_2().child(
                             ActionButton::new("update-pi")
+                                .focus_stop()
                                 .xsmall()
                                 .secondary()
                                 .icon(Icon::new(IconName::ArrowUp))
@@ -937,6 +938,7 @@ fn update_card(
                 .child(update_button)
                 .child(
                     ActionButton::new((id, 1usize))
+                        .focus_stop()
                         .secondary()
                         .small()
                         .icon(Icon::new(IconName::ExternalLink))
@@ -945,6 +947,7 @@ fn update_card(
                 )
                 .child(
                     ActionButton::new((id, 2usize))
+                        .focus_stop()
                         .secondary()
                         .small()
                         .label(skip.to_string())
@@ -961,6 +964,7 @@ fn update_card(
 fn update_now_button(id: &'static str, busy: Option<String>, label: String) -> ActionButton {
     let loading = busy.is_some();
     ActionButton::new((id, 0usize))
+        .focus_stop()
         .primary()
         .small()
         // `loading` draws its spinner in the icon slot.
