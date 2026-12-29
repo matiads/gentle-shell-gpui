@@ -22,7 +22,7 @@ use gpui_kit::{
     ElementId, EntityId, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyContext,
     ParentElement as _, Pixels, Rems, Role, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled, TestSupportExt as _, Window, canvas, div,
-    ease_out_quint, linear_color_stop, linear_gradient, point, px, rems, rgb,
+    ease_out_quint, point, px, rems, rgb,
 };
 
 use crate::shared::themes::{self, Glass, Theme, mix};
@@ -430,30 +430,6 @@ pub fn tint(tint: gentle_core::genui::style::Tint) -> Hsla {
 /// Opaque-ish glass for full-window screens and palettes.
 pub fn screen_bg() -> Hsla {
     themes::palette(|p| p.screen)
-}
-/// How much of what lies behind the palette or a screen shows through its
-/// glass: enough to read as a material over the dimmed content, not enough
-/// to fight the text on it.
-const SCREEN_GLASS_ALPHA: f32 = 0.88;
-/// The screen color, slightly see-through: the palette and Settings wear it
-/// over the dimmed workspace, so what is behind shows faintly through.
-pub fn screen_glass() -> Hsla {
-    screen_bg().opacity(SCREEN_GLASS_ALPHA)
-}
-/// The faint sheen across the top of a glass card: light catching its top
-/// edge and fading down into the card. Draw it under the card's content.
-pub fn glass_sheen() -> Div {
-    div()
-        .absolute()
-        .top_0()
-        .left_0()
-        .right_0()
-        .h(rems(96. / 16.))
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(neutral(0.10), 0.),
-            linear_color_stop(neutral(0.), 1.),
-        ))
 }
 /// Floating cards, menus and the task island: solid at any transparency, so
 /// what is behind them never bleeds through.

@@ -37,9 +37,6 @@ impl Render for SettingsView {
                 .max_w(rems(960. / 16.))
                 .border_color(ui::hairline())
                 .shadow(ui::modal_shadow())
-                .bg(ui::screen_glass())
-                .relative()
-                .child(ui::glass_sheen())
                 // A definite, viewport-clamped height is required for nested
                 // flex children to shrink and for settings-body to scroll.
                 // ui::screen already applies max_h_full() to the panel.
