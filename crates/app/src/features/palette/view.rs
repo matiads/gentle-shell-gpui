@@ -394,9 +394,11 @@ impl Render for PaletteView {
             .rounded_2xl()
             .border_1()
             .border_color(ui::hairline())
-            .bg(ui::screen_bg())
+            .bg(ui::screen_glass())
             .shadow(ui::modal_shadow())
             .overflow_hidden()
+            .relative()
+            .child(ui::glass_sheen())
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(
                 h_flex()
