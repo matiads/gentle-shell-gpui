@@ -553,6 +553,26 @@ impl TranscriptList {
         self.state.scroll_to_end();
     }
 
+    /// Scroll by `delta` px: positive goes further into the conversation,
+    /// negative (and any scroll that leaves the bottom) stops new output
+    /// from following.
+    pub(in crate::features::session) fn scroll_by(&self, delta: Pixels) {
+        self.state.scroll_by(delta);
+    }
+
+    /// Scroll to the first row at the next layout.
+    pub(in crate::features::session) fn scroll_to_top(&self) {
+        self.state.scroll_to(ListOffset {
+            item_ix: 0,
+            offset_in_item: px(0.),
+        });
+    }
+
+    /// How tall the conversation's viewport is: a page is most of it.
+    pub(in crate::features::session) fn viewport_height(&self) -> Pixels {
+        self.state.viewport_bounds().size.height
+    }
+
     /// Scrolled to (within a few lines of) the bottom: new output follows.
     pub(in crate::features::session) fn at_bottom(&self) -> bool {
         let offset = -self.state.scroll_px_offset_for_scrollbar().y;

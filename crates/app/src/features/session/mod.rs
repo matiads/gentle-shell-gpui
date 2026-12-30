@@ -71,7 +71,11 @@ actions!(
         ToggleVoice,
         DeleteToLineStart,
         DeleteToLineEnd,
-        ClearComposer
+        ClearComposer,
+        ScrollPageUp,
+        ScrollPageDown,
+        ScrollTop,
+        ScrollBottom
     ]
 );
 
@@ -1528,6 +1532,41 @@ impl SessionView {
         } else {
             cx.propagate();
         }
+    }
+
+    /// Page Up: a page back in the conversation (most of the viewport, at
+    /// least 200px so a short pane still moves). Scrolling up stops new
+    /// output from following.
+    fn scroll_page_up(&mut self, _: &ScrollPageUp, _: &mut Window, cx: &mut Context<Self>) {
+        let step = self.scroll_page_step();
+        self.list.scroll_by(-step);
+        cx.notify();
+    }
+
+    /// Page Down: a page further into the conversation; back at the bottom
+    /// new output follows again (the list resumes tail-following there).
+    fn scroll_page_down(&mut self, _: &ScrollPageDown, _: &mut Window, cx: &mut Context<Self>) {
+        let step = self.scroll_page_step();
+        self.list.scroll_by(step);
+        cx.notify();
+    }
+
+    /// ⌘↑ (Ctrl+Home elsewhere): the first row of the conversation.
+    fn scroll_top(&mut self, _: &ScrollTop, _: &mut Window, cx: &mut Context<Self>) {
+        self.list.scroll_to_top();
+        cx.notify();
+    }
+
+    /// ⌘↓ (Ctrl+End elsewhere): the latest output, and following it again.
+    fn scroll_bottom(&mut self, _: &ScrollBottom, _: &mut Window, cx: &mut Context<Self>) {
+        self.list.scroll_to_end();
+        cx.notify();
+    }
+
+    /// A page of the conversation: most of the viewport, never less than
+    /// 200px.
+    fn scroll_page_step(&self) -> Pixels {
+        px((f32::from(self.list.viewport_height()) * 0.9).max(200.))
     }
 
     /// Ctrl+C in this tab, ahead of the key bindings. While a turn or
