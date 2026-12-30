@@ -14,7 +14,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    # Apple silicon queues are often saturated; the Intel image is usually free
+    # and cross-compiles arm64 just the same.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
