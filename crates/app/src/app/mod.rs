@@ -730,6 +730,13 @@ crate::app::shortcuts::define_shortcuts! {
     ("Agents", "Delete to line start", "ctrl-u", session::DeleteToLineStart, Some(session::CONTEXT)),
     ("Agents", "Delete to line end", if cfg!(target_os = "macos") { "ctrl-k" } else { "ctrl-shift-k" }, session::DeleteToLineEnd, Some(session::CONTEXT)),
     ("Agents", "Clear composer", "ctrl-c", session::ClearComposer, Some(session::CONTEXT)),
+    // Scrolling the conversation, while the composer doesn't have the
+    // keyboard: there Page Up / Page Down and ⌘↑/⌘↓ (Ctrl+Home / End
+    // elsewhere) belong to the text being edited.
+    ("Agents", "Scroll conversation up", "pageup", session::ScrollPageUp, Some("GentleSession && !Input")),
+    ("Agents", "Scroll conversation down", "pagedown", session::ScrollPageDown, Some("GentleSession && !Input")),
+    ("Agents", "Scroll conversation to top", command("cmd-up", "ctrl-home"), session::ScrollTop, Some("GentleSession && !Input")),
+    ("Agents", "Scroll conversation to bottom", command("cmd-down", "ctrl-end"), session::ScrollBottom, Some("GentleSession && !Input")),
     // The composer's mic toggle, while the composer has the keyboard (the
     // handler keeps the keys for any other focus). Clear of the ctrl-space
     // leader: shift makes it another chord.
@@ -1998,6 +2005,59 @@ mod tests {
             assert_eq!(bound, [toggle.as_str()], "{context}");
             // The leader is plain ctrl-space: the toggle never starts it.
             assert!(!resolve(cx, "ctrl-space", context).contains(&toggle));
+        }
+    }
+
+    /// Page Up / Page Down and ⌘↑/⌘↓ (Ctrl+Home / Ctrl+End elsewhere) scroll
+    /// the conversation in a session tab, and leave the keys alone while the
+    /// composer has the keyboard (its own text editing).
+    #[gpui::test]
+    fn conversation_scrolling_keys_skip_the_composer(cx: &mut gpui_kit::TestAppContext) {
+        use gpui::{KeyContext, Keystroke};
+        use gpui_kit::Action as _;
+
+        use crate::features::session;
+
+        cx.update(gpui_kit::init);
+        cx.update(|cx| bind_keys_from(keymap::Keymap::default(), cx));
+        let mac = cfg!(target_os = "macos");
+        let keys = [
+            ("pageup", session::ScrollPageUp.name()),
+            ("pagedown", session::ScrollPageDown.name()),
+            (
+                if mac { "super-up" } else { "ctrl-home" },
+                session::ScrollTop.name(),
+            ),
+            (
+                if mac { "super-down" } else { "ctrl-end" },
+                session::ScrollBottom.name(),
+            ),
+        ];
+        let resolve = |cx: &mut gpui_kit::TestAppContext, keys: &'static str, input: bool| {
+            let strokes = [Keystroke::parse(keys).unwrap()];
+            let mut at = vec![
+                KeyContext::parse("GentleWorkspace").unwrap(),
+                KeyContext::parse(session::CONTEXT).unwrap(),
+            ];
+            if input {
+                at.push(KeyContext::parse("Input").unwrap());
+            }
+            cx.update(|cx| {
+                cx.key_bindings()
+                    .borrow()
+                    .bindings_for_input(&strokes, &at)
+                    .0
+                    .iter()
+                    .map(|b| b.action().name().to_string())
+                    .collect::<Vec<_>>()
+            })
+        };
+        for (stroke, action) in keys {
+            assert_eq!(resolve(cx, stroke, false), [action], "{stroke}");
+            assert!(
+                !resolve(cx, stroke, true).contains(&action.to_string()),
+                "{stroke} stays with the composer"
+            );
         }
     }
 }

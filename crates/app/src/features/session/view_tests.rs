@@ -9499,6 +9499,75 @@ fn a_snapshot_of_the_conversation_shown_keeps_the_view(cx: &mut TestAppContext) 
     assert_eq!(composer_text(&view, cx), "draft");
 }
 
+/// Page Up / Page Down, ⌘↑ / ⌘↓ (Ctrl+Home / End elsewhere) scroll the
+/// conversation while the tab, not the composer, has the keyboard: a page is
+/// most of the viewport, the top is the first row, and back at the bottom the
+/// new output follows again.
+#[gpui::test]
+fn keyboard_scrolling_moves_the_conversation(cx: &mut TestAppContext) {
+    use gpui_kit::Focusable as _;
+
+    let (view, cx) = tab(cx);
+    view.update(cx, |view, cx| {
+        for i in 0..40 {
+            view.transcript
+                .items
+                .push(gentle_core::transcript::Item::Assistant {
+                    blocks: vec![gentle_core::transcript::Block::Text(format!(
+                        "Answer {i}.\n\n{}",
+                        "line\n\n".repeat(6)
+                    ))],
+                    streaming: false,
+                    error: None,
+                });
+        }
+        view.sync_view(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.update(|window, cx| view.read(cx).focus_handle(cx).focus(window, cx));
+    let offset = |cx: &mut VisualTestContext| {
+        let state = view.read_with(cx, |view, _| view.list.state());
+        -f32::from(state.scroll_px_offset_for_scrollbar().y)
+    };
+    let bottom = offset(cx);
+    assert!(bottom > 0., "the conversation is longer than the pane");
+
+    cx.dispatch_action(super::ScrollPageUp);
+    cx.run_until_parked();
+    let up = offset(cx);
+    assert!(up < bottom, "Page Up scrolls back: {up} of {bottom}");
+    assert!(
+        !view.read_with(cx, |view, _| view.list.at_bottom()),
+        "scrolled up, new output no longer follows"
+    );
+
+    cx.dispatch_action(super::ScrollPageDown);
+    cx.run_until_parked();
+    assert!(
+        offset(cx) > up,
+        "Page Down scrolls further into the conversation"
+    );
+
+    cx.dispatch_action(super::ScrollTop);
+    cx.run_until_parked();
+    assert_eq!(offset(cx), 0., "the first row is the top");
+
+    cx.dispatch_action(super::ScrollBottom);
+    cx.run_until_parked();
+    assert!(offset(cx) > 0.);
+    assert!(
+        view.read_with(cx, |view, _| view.list.at_bottom()),
+        "the bottom is back"
+    );
+    // At the bottom again the new output follows.
+    cx.run_until_parked();
+    assert!(
+        view.read_with(cx, |view, _| view.list.state().is_following_tail()),
+        "following resumes at the bottom"
+    );
+}
+
 /// A snapshot or a state naming another session replaces the conversation, as
 /// a switch asked here does; one of the same session (compacted) doesn't.
 #[gpui::test]
