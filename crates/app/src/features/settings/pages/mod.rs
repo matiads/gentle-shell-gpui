@@ -33,6 +33,7 @@ impl SettingsView {
         // Exhaustive dispatch keeps every page and its sections in sync.
         // Only the selected page renders, so existing async actions remain
         // scoped to the selected configuration section.
+        let flash = super::flash::begin(self.flash_query.as_deref(), self.body_scroll.clone());
         let page_ = v_flex().gap_3();
         let sections: Option<Div> = match page {
             SettingsPage::GeneralShell => snapshot.map(|s| general::shell(self, s, cx)),
@@ -89,6 +90,8 @@ impl SettingsView {
             SettingsPage::AboutCredits => Some(page_.child(about::credits_section(cx))),
             SettingsPage::AboutThirdParty => Some(page_.child(about::third_party_section(cx))),
         };
+        let summary = flash.finish();
+        self.flash_rows.set(summary.matches);
         match sections {
             Some(sections) => ui::appear(
                 "settings-content",
