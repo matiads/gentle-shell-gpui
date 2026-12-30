@@ -329,6 +329,33 @@ impl Workspace {
         }
     }
 
+    /// Take the keyboard off the composer and hand it to the conversation
+    /// itself (its own focus handle, not the one a waiting question takes):
+    /// the session's keys, such as Page Up and Page Down, then scroll the
+    /// transcript. Other panes keep their own focus handle as they are.
+    pub(super) fn on_leave_composer(
+        &mut self,
+        _: &LeaveComposer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.home.is_some() && self.selected_machine.is_none() {
+            // The Command center's message field is the home's own; there is
+            // no conversation behind it to take the keyboard.
+            return;
+        }
+        let Some(pane) = self.focused_pane().and_then(|id| self.panes.get(&id)) else {
+            return;
+        };
+        match &pane.session {
+            Some(session) => {
+                let session = session.clone();
+                session.update(cx, |view, cx| view.focus_conversation(window, cx));
+            }
+            None => pane.item.focus.focus(window, cx),
+        }
+    }
+
     pub(super) fn on_focus_files(
         &mut self,
         _: &FocusFiles,

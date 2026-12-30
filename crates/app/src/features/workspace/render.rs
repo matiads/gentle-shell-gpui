@@ -581,6 +581,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::behind_screen(Self::on_next_agent)))
             .on_action(cx.listener(Self::behind_screen(Self::on_prev_agent)))
             .on_action(cx.listener(Self::behind_screen(Self::on_focus_composer)))
+            .on_action(cx.listener(Self::behind_screen(Self::on_leave_composer)))
             .on_action(cx.listener(Self::behind_screen(Self::on_focus_files)))
             .on_action(cx.listener(Self::behind_screen(Self::on_focus_changes)))
             .on_action(cx.listener(Self::behind_screen(Self::on_split_right)))

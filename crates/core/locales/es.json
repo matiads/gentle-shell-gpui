@@ -4765,6 +4765,7 @@
   "keymap.action.gentle::ExitPaneMode": "Salir del modo de paneles",
   "keymap.action.gentle::FocusChanges": "Foco en los cambios de Git",
   "keymap.action.gentle::FocusComposer": "Foco al compositor",
+  "keymap.action.gentle::LeaveComposer": "Salir del compositor",
   "keymap.action.gentle::FocusFiles": "Foco en Archivos",
   "keymap.action.gentle::FocusNextPane": "Foco al panel siguiente",
   "keymap.action.gentle::FocusPaneDown": "Foco al panel de abajo",

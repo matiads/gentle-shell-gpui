@@ -9311,6 +9311,42 @@ fn keyboard_scrolling_moves_the_conversation(cx: &mut TestAppContext) {
     );
 }
 
+/// With the keyboard on the conversation itself, `i` hands it to the
+/// composer: the vim-like way back in after leaving the composer for the
+/// transcript (Page Up / Page Down then need the conversation's keyboard).
+#[gpui::test]
+fn i_on_the_conversation_focuses_the_composer(cx: &mut TestAppContext) {
+    use gpui_kit::Focusable as _;
+
+    let (view, cx) = tab(cx);
+    cx.run_until_parked();
+    cx.update(|window, cx| view.update(cx, |view, cx| view.focus_conversation(window, cx)));
+    cx.run_until_parked();
+    let composer = |cx: &gpui_kit::App| {
+        let view = view.read(cx);
+        view.composer.focus_handle(cx)
+    };
+    cx.update(|window, cx| {
+        assert!(
+            view.read(cx).focus_handle(cx).is_focused(window),
+            "the conversation has the keyboard"
+        );
+        assert!(!composer(cx).is_focused(window), "not the composer");
+    });
+
+    cx.simulate_keystrokes("i");
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        assert!(
+            composer(cx).is_focused(window),
+            "i hands the keyboard to the composer"
+        );
+    });
+    // Typed there, it is the letter the person meant.
+    type_text(&view, cx, "i");
+    assert_eq!(composer_text(&view, cx), "i");
+}
+
 /// A snapshot or a state naming another session replaces the conversation, as
 /// a switch asked here does; one of the same session (compacted) doesn't.
 #[gpui::test]

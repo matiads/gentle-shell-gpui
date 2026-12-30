@@ -17,9 +17,9 @@ use crate::features::workspace::{
     ActivateTab7, ActivateTab8, ActivateTab9, ClosePane, CloseTab, FocusChanges, FocusComposer,
     FocusFiles, FocusNextPane, FocusPrevPane, GoToWorkspace1, GoToWorkspace2, GoToWorkspace3,
     GoToWorkspace4, GoToWorkspace5, GoToWorkspace6, GoToWorkspace7, GoToWorkspace8, GoToWorkspace9,
-    NewCanvasTab, NewTab, NewTerminalTab, NextAgent, NextTab, NextWorkspace, PrevAgent, PrevTab,
-    PrevWorkspace, Quit, ReopenClosed, SplitDown, SplitRight, TilePane, ToggleCompactSidebar,
-    ToggleSidebar, Workspace,
+    LeaveComposer, NewCanvasTab, NewTab, NewTerminalTab, NextAgent, NextTab, NextWorkspace,
+    PrevAgent, PrevTab, PrevWorkspace, Quit, ReopenClosed, SplitDown, SplitRight, TilePane,
+    ToggleCompactSidebar, ToggleSidebar, Workspace,
 };
 use crate::features::workspace::{
     ExitPaneMode, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, ResizePaneDown,
@@ -77,6 +77,7 @@ pub(crate) fn leader_bindings(prefix: &str) -> Vec<(String, Box<dyn Action>)> {
         entry(p, "8", ActivateTab8),
         entry(p, "9", ActivateTab9),
         entry(p, "i", FocusComposer),
+        entry(p, "e", LeaveComposer),
         entry(p, "f", FocusFiles),
         entry(p, "g", FocusChanges),
         entry(p, "b", ToggleSidebar),
@@ -1513,8 +1514,9 @@ mod tests {
             .collect();
         let expected: Vec<String> = [
             "h", "j", "k", "l", "z", "v", "s", "x", "u", "c", "t", "shift-c", "shift-a", "shift-t",
-            "n", "p", "1", "2", "3", "4", "5", "6", "7", "8", "9", "i", "f", "g", "b", "shift-b",
-            "w", ":", "shift-;", "shift-w", "]", "[", "}", "shift-]", "{", "shift-[", "space",
+            "n", "p", "1", "2", "3", "4", "5", "6", "7", "8", "9", "i", "e", "f", "g", "b",
+            "shift-b", "w", ":", "shift-;", "shift-w", "]", "[", "}", "shift-]", "{", "shift-[",
+            "space",
         ]
         .into_iter()
         .map(|key| format!("{DEFAULT_LEADER} {key}"))
