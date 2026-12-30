@@ -4973,6 +4973,7 @@
   "keymap.action.gentle::ExitPaneMode": "Exit pane mode",
   "keymap.action.gentle::FocusChanges": "Focus changes",
   "keymap.action.gentle::FocusComposer": "Focus composer",
+  "keymap.action.gentle::LeaveComposer": "Leave composer",
   "keymap.action.gentle::FocusFiles": "Focus files",
   "keymap.action.gentle::FocusNextPane": "Focus next pane",
   "keymap.action.gentle::FocusPaneDown": "Focus pane down",

@@ -1582,6 +1582,32 @@ impl SessionView {
             .update(cx, |state, cx| state.focus(window, cx));
     }
 
+    /// Give the keyboard to the conversation itself, away from the composer:
+    /// with `Input` out of the key context the session's own keys (the scroll
+    /// actions) reach the transcript.
+    pub fn focus_conversation(&self, window: &mut Window, cx: &mut App) {
+        self.focus_handle.focus(window, cx);
+    }
+
+    /// With the keyboard on the conversation itself, `i` hands it to the
+    /// composer, as insert in vim. A waiting dialog keeps its keys.
+    fn on_conversation_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let keystroke = &event.keystroke;
+        if keystroke.key != "i" || keystroke.modifiers.modified() {
+            return;
+        }
+        if !self.focus_handle.is_focused(window) || !self.extension.dialogs.is_empty() {
+            return;
+        }
+        self.focus_composer(window, cx);
+        cx.stop_propagation();
+    }
+
     /// A warning toast, as extension warnings show.
     fn warn(&self, message: String, window: &mut Window, cx: &mut Context<Self>) {
         window.push_notification(Notification::warning(message), cx);

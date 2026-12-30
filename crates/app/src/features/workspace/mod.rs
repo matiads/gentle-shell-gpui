@@ -163,6 +163,7 @@ actions!(
         NextAgent,
         PrevAgent,
         FocusComposer,
+        LeaveComposer,
         FocusFiles,
         FocusChanges,
         FocusPaneLeft,
