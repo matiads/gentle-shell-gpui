@@ -23,6 +23,8 @@ use gpui_kit::*;
 
 use crate::shared::ui;
 
+use super::flash;
+
 /// The row line between settings.
 fn row_line() -> Hsla {
     ui::hairline()
@@ -33,15 +35,18 @@ pub(super) fn row(
     label: impl Into<SharedString>,
     value: impl Into<SharedString>,
 ) -> impl IntoElement {
-    labelled(label).child(
+    let label = label.into();
+    let value = value.into();
+    let row = labelled(label.clone()).child(
         div()
             .flex_1()
             .min_w_0()
             .text_size(ui::code_rems(12.))
             .font_family(ui::mono())
             .text_color(ui::fg())
-            .child(value.into()),
-    )
+            .child(value.clone()),
+    );
+    flash::decorate_row(row, label.as_ref(), Some(value.as_ref()))
 }
 
 /// A row whose value is still being checked: a small spinner and `text`.
@@ -49,7 +54,9 @@ pub(super) fn pending_row(
     label: impl Into<SharedString>,
     text: impl Into<SharedString>,
 ) -> impl IntoElement {
-    labelled(label).child(
+    let label = label.into();
+    let text = text.into();
+    let row = labelled(label.clone()).child(
         h_flex()
             .flex_1()
             .min_w_0()
@@ -57,8 +64,9 @@ pub(super) fn pending_row(
             .text_xs()
             .text_color(ui::muted())
             .child(Spinner::new().xsmall().color(ui::muted()))
-            .child(text.into()),
-    )
+            .child(text.clone()),
+    );
+    flash::decorate_row(row, label.as_ref(), Some(text.as_ref()))
 }
 
 /// A requirement and whether it's met: its name, a check (`Success`) or a
@@ -69,7 +77,9 @@ pub(super) fn status_row(
     value: impl Into<SharedString>,
 ) -> impl IntoElement {
     let (color, icon) = tone.look();
-    labelled(label).child(
+    let label = label.into();
+    let value = value.into();
+    let row = labelled(label.clone()).child(
         h_flex()
             .flex_1()
             .min_w_0()
@@ -88,9 +98,10 @@ pub(super) fn status_row(
                     .text_size(ui::code_rems(12.))
                     .font_family(ui::mono())
                     .text_color(ui::fg())
-                    .child(value.into()),
+                    .child(value.clone()),
             ),
-    )
+    );
+    flash::decorate_row(row, label.as_ref(), Some(value.as_ref()))
 }
 
 fn labelled(label: impl Into<SharedString>) -> Div {
@@ -186,7 +197,9 @@ pub(super) fn setting(
     hint: Option<SharedString>,
     control: impl IntoElement,
 ) -> Div {
-    h_flex()
+    let title = title.into();
+    let hint_text = hint.clone();
+    let row = h_flex()
         .w_full()
         .min_h(rems(38. / 16.))
         .py(rems(9. / 16.))
@@ -198,8 +211,9 @@ pub(super) fn setting(
         .justify_between()
         .border_t_1()
         .border_color(row_line())
-        .child(name(title.into(), hint).flex_1().min_w(rems(180. / 16.)))
-        .child(div().flex_none().max_w_full().child(control))
+        .child(name(title.clone(), hint).flex_1().min_w(rems(180. / 16.)))
+        .child(div().flex_none().max_w_full().child(control));
+    flash::decorate_row(row, title.as_ref(), hint_text.as_deref())
 }
 
 /// A setting whose control is wide (a text area, a grid of choices): its
@@ -209,15 +223,18 @@ pub(super) fn stacked(
     hint: Option<SharedString>,
     content: impl IntoElement,
 ) -> Div {
-    v_flex()
+    let title = title.into();
+    let hint_text = hint.clone();
+    let row = v_flex()
         .w_full()
         .py(rems(9. / 16.))
         .px_4()
         .gap_2()
         .border_t_1()
         .border_color(row_line())
-        .child(name(title.into(), hint))
-        .child(div().w_full().min_w_0().child(content))
+        .child(name(title.clone(), hint))
+        .child(div().w_full().min_w_0().child(content));
+    flash::decorate_row(row, title.as_ref(), hint_text.as_deref())
 }
 
 /// A setting's name and what it does.

@@ -2,6 +2,8 @@
 //! the pages it lists, Enter opens the page the cursor points at, and typing
 //! drops the cursor so the next ↓ starts from the top of what matches.
 
+use std::time::Duration;
+
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
 
 use super::SettingsView;
@@ -240,4 +242,64 @@ fn typing_on_a_switch_goes_to_the_search(cx: &mut TestAppContext) {
     let matched = settings.update(&mut cx, |_, cx| navigation::matched_pages("theme", cx));
     assert!(matched.contains(&SettingsPage::AppearanceThemes));
     assert!(!matched.contains(&SettingsPage::NotificationsWater));
+}
+
+#[gpui::test]
+fn opening_a_page_from_search_flashes_matching_rows_then_clears(cx: &mut TestAppContext) {
+    let (settings, mut cx) = opened(cx);
+    cx.simulate_input("blur");
+    draw(&mut cx);
+    cx.simulate_keystrokes("down");
+    draw(&mut cx);
+    assert_eq!(
+        cursor(&settings, &cx),
+        Some(SettingsPage::AppearanceEffects)
+    );
+    cx.simulate_keystrokes("enter");
+    draw(&mut cx);
+    assert_eq!(page(&settings, &cx), SettingsPage::AppearanceEffects);
+
+    let (flash_query, flash_rows) = settings.read_with(&cx, |this, _| {
+        (this.flash_query.clone(), this.flash_rows.get())
+    });
+    assert_eq!(flash_query.as_deref(), Some("blur"));
+    assert!(flash_rows >= 1, "the blur row matches");
+    assert!(
+        cx.debug_bounds("settings-row-flash").is_some(),
+        "a matching row is marked"
+    );
+
+    cx.executor().advance_clock(Duration::from_millis(700));
+    cx.run_until_parked();
+    draw(&mut cx);
+    let (flash_query, flash_rows) = settings.read_with(&cx, |this, _| {
+        (this.flash_query.clone(), this.flash_rows.get())
+    });
+    assert_eq!(flash_query, None, "the flash clears after its timer");
+    assert_eq!(flash_rows, 0);
+    assert!(
+        cx.debug_bounds("settings-row-flash").is_none(),
+        "the flash mark goes with it"
+    );
+}
+
+#[gpui::test]
+fn opening_a_page_from_search_scrolls_to_a_lower_match(cx: &mut TestAppContext) {
+    let (settings, mut cx) = opened(cx);
+    cx.simulate_input("language");
+    draw(&mut cx);
+    cx.simulate_keystrokes("down");
+    draw(&mut cx);
+    cx.simulate_keystrokes("enter");
+    draw(&mut cx);
+    assert_eq!(page(&settings, &cx), SettingsPage::AppearanceWorkspace);
+    assert!(
+        cx.debug_bounds("settings-row-flash").is_some(),
+        "the language row is marked"
+    );
+    let offset = cx.update(|_, cx| settings.read(cx).body_offset().y);
+    assert!(
+        offset < px(0.),
+        "the body scrolled to the match: {offset:?}"
+    );
 }

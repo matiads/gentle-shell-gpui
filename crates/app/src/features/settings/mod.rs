@@ -23,6 +23,7 @@ mod devices;
 mod diagnostics;
 mod dictation;
 mod events;
+mod flash;
 mod fonts;
 mod hydration;
 mod input_style;
@@ -99,6 +100,12 @@ pub struct SettingsView {
     /// The page the arrows in the search field point at, until Enter opens
     /// it; `None` while only typing.
     nav_cursor: Option<SettingsPage>,
+    /// The query that opened the current page from the search; its matching
+    /// rows are flashed until the timer clears it.
+    flash_query: Option<String>,
+    flash_generation: u64,
+    flash_task: Option<Task<()>>,
+    flash_rows: std::cell::Cell<usize>,
     body_scroll: ScrollHandle,
     settings_search: Entity<InputState>,
     _settings_search: Subscription,
@@ -261,21 +268,25 @@ impl SettingsView {
             |this, input, event: &InputEvent, cx| match event {
                 InputEvent::Change => {
                     this.nav_cursor = None;
+                    let value = input.read(cx).value().trim().to_string();
+                    if this.flash_query.as_deref() != Some(value.as_str()) {
+                        this.clear_flash();
+                    }
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
+                    let query = input.read(cx).value().trim().to_string();
                     if let Some(page) = this.nav_cursor {
-                        this.navigate_to(page, cx);
+                        this.open_from_search(page, query, cx);
                         return;
                     }
-                    let query = input.read(cx).value().to_string();
                     let text = |key: &'static str| crate::shared::language::text(cx, key);
-                    if !query.trim().is_empty()
+                    if !query.is_empty()
                         && let Some(page) = SettingsPage::ALL
                             .into_iter()
                             .find(|page| page.matches_query(&query, &text))
                     {
-                        this.navigate_to(page, cx);
+                        this.open_from_search(page, query, cx);
                     }
                 }
                 _ => {}
@@ -341,6 +352,10 @@ impl SettingsView {
             layout_profiles,
             page: SettingsPage::default(),
             nav_cursor: None,
+            flash_query: None,
+            flash_generation: 0,
+            flash_task: None,
+            flash_rows: std::cell::Cell::new(0),
             body_scroll: ScrollHandle::new(),
             settings_search,
             _settings_search: settings_search_subscription,
@@ -659,8 +674,37 @@ impl SettingsView {
         cx.stop_propagation();
     }
 
+    fn open_from_search(&mut self, page: SettingsPage, query: String, cx: &mut Context<Self>) {
+        self.navigate_to(page, cx);
+        if !query.trim().is_empty() {
+            self.start_flash(query, cx);
+        }
+    }
+
+    fn start_flash(&mut self, query: String, cx: &mut Context<Self>) {
+        self.flash_generation = self.flash_generation.wrapping_add(1);
+        self.flash_query = Some(query);
+        let generation = self.flash_generation;
+        self.flash_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(flash::FLASH_DURATION).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.flash_generation == generation {
+                    this.clear_flash();
+                    cx.notify();
+                }
+            });
+        }));
+    }
+
+    fn clear_flash(&mut self) {
+        self.flash_query = None;
+        self.flash_task = None;
+        self.flash_rows.set(0);
+    }
+
     fn navigate_to(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
         self.nav_cursor = None;
+        self.clear_flash();
         self.compact_categories_open = false;
         self.keymap.cancel_capture();
         if self.page != page {
