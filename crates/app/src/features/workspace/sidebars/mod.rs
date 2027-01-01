@@ -795,14 +795,73 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// A tab's kind icon in its state's tone.
-    pub(super) fn tab_icon(tab: &TabEntry) -> Icon {
+    /// A tab's kind icon in its state's tone. A terminal tab whose program
+    /// named a coding agent shows that agent's mark instead; agent tabs keep
+    /// Gentle's own Bot icon.
+    pub(super) fn tab_icon(tab: &TabEntry) -> AnyElement {
+        let id = tab.id;
         let color = if tab.running && !tab.needs_you {
             ui::accent_icon()
         } else {
             tab.tone()
         };
-        Icon::new(tab.kind.icon()).small().text_color(color)
+        let agent = tab.kind == PaneKind::Terminal
+            && crate::shared::assets::agent_mark(&tab.title).is_some();
+        div()
+            .debug_selector(move || {
+                format!(
+                    "{}-{id}",
+                    if agent {
+                        "tab-agent-mark"
+                    } else {
+                        "tab-kind-icon"
+                    }
+                )
+            })
+            .flex_none()
+            .child(Self::kind_icon(tab.kind, &tab.title, color, false))
+            .into_any_element()
+    }
+
+    /// A pane's icon in `color`: a terminal pane whose program named a coding
+    /// agent shows the agent's mark; any other, its kind's own icon. `tiny`
+    /// draws it at the compact rail's size instead of a row's.
+    pub(super) fn kind_icon(
+        kind: PaneKind,
+        title: &str,
+        color: gpui_kit::Hsla,
+        tiny: bool,
+    ) -> AnyElement {
+        if kind == PaneKind::Terminal
+            && let Some(mark) = crate::shared::assets::agent_mark(title)
+        {
+            let (path, in_color) = crate::shared::assets::agent_icon(mark);
+            let size = if tiny {
+                rems(12. / 16.)
+            } else {
+                rems(14. / 16.)
+            };
+            let mark: AnyElement = if in_color {
+                gpui_kit::img(path)
+                    .flex_none()
+                    .size(size)
+                    .into_any_element()
+            } else {
+                gpui_kit::svg()
+                    .path(path)
+                    .flex_none()
+                    .size(size)
+                    .text_color(color)
+                    .into_any_element()
+            };
+            return div().flex_none().child(mark).into_any_element();
+        }
+        let icon = Icon::new(kind.icon());
+        if tiny {
+            icon.xsmall().text_color(color).into_any_element()
+        } else {
+            icon.small().text_color(color).into_any_element()
+        }
     }
 
     /// A New workspace button: the workspace switcher, like Search

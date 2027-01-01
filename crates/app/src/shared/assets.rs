@@ -358,6 +358,56 @@ provider_icons! {
     Ling => "ling-color", true;
 }
 
+/// The coding agents' marks (`assets/agents`, from LobeHub's icons, MIT):
+/// a terminal tab whose program names one shows its mark instead of the
+/// generic terminal icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentMark {
+    ClaudeCode,
+    Codex,
+    GeminiCli,
+    OpenCode,
+}
+
+const AGENT_FILES: &[(&str, &[u8])] = &[
+    (
+        "agents/claudecode-color.svg",
+        include_bytes!("../../assets/agents/claudecode-color.svg"),
+    ),
+    (
+        "agents/codex.svg",
+        include_bytes!("../../assets/agents/codex.svg"),
+    ),
+];
+
+/// The coding agent a terminal title names, if any: a case-insensitive
+/// match on the OSC title the program set.
+pub fn agent_mark(title: &str) -> Option<AgentMark> {
+    let title = title.to_lowercase();
+    if title.contains("claude") {
+        Some(AgentMark::ClaudeCode)
+    } else if title.contains("codex") {
+        Some(AgentMark::Codex)
+    } else if title.contains("gemini") {
+        Some(AgentMark::GeminiCli)
+    } else if title.contains("opencode") {
+        Some(AgentMark::OpenCode)
+    } else {
+        None
+    }
+}
+
+/// The asset path of `mark`, and whether it is in color; a mono mark takes
+/// the text color.
+pub fn agent_icon(mark: AgentMark) -> (&'static str, bool) {
+    match mark {
+        AgentMark::ClaudeCode => ("agents/claudecode-color.svg", true),
+        AgentMark::Codex => ("agents/codex.svg", false),
+        AgentMark::GeminiCli => provider_icon(Brand::Gemini),
+        AgentMark::OpenCode => provider_icon(Brand::OpenCode),
+    }
+}
+
 pub struct AppAssets;
 
 impl AssetSource for AppAssets {
@@ -371,6 +421,9 @@ impl AssetSource for AppAssets {
         if let Some((_, bytes)) = PROVIDER_FILES.iter().find(|(file, _)| *file == path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
+        if let Some((_, bytes)) = AGENT_FILES.iter().find(|(file, _)| *file == path) {
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         gpui_kit::assets::Assets.load(path)
     }
 
@@ -380,6 +433,12 @@ impl AssetSource for AppAssets {
         paths.extend(DiagramIcons.list(path)?);
         paths.extend(
             PROVIDER_FILES
+                .iter()
+                .filter(|(file, _)| file.starts_with(path))
+                .map(|(file, _)| SharedString::from(*file)),
+        );
+        paths.extend(
+            AGENT_FILES
                 .iter()
                 .filter(|(file, _)| file.starts_with(path))
                 .map(|(file, _)| SharedString::from(*file)),
@@ -459,5 +518,32 @@ mod tests {
             .unwrap()
             .expect("Agent UI icon is bundled");
         assert!(std::str::from_utf8(&svg).unwrap().contains("<svg"));
+    }
+
+    #[test]
+    fn agent_marks_match_titles_and_are_embedded() {
+        use AgentMark::*;
+        for (title, expected) in [
+            ("✳ Claude Code", Some(ClaudeCode)),
+            ("claude", Some(ClaudeCode)),
+            ("Codex", Some(Codex)),
+            ("gemini-cli", Some(GeminiCli)),
+            ("opencode", Some(OpenCode)),
+            ("zsh", None),
+            ("user@host: ~/x", None),
+        ] {
+            assert_eq!(agent_mark(title), expected, "title {title:?}");
+        }
+        for mark in [ClaudeCode, Codex, GeminiCli, OpenCode] {
+            let (path, _) = agent_icon(mark);
+            let bytes = AppAssets
+                .load(path)
+                .unwrap_or_else(|error| panic!("{path} is not embedded: {error}"))
+                .unwrap_or_else(|| panic!("{path} must be embedded"));
+            assert!(
+                std::str::from_utf8(&bytes).unwrap().contains("<svg"),
+                "{path} must be an SVG"
+            );
+        }
     }
 }

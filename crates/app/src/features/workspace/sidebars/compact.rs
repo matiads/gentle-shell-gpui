@@ -252,7 +252,7 @@ impl Workspace {
                             h_flex()
                                 .id(SharedString::from(format!("compact-pane-{tab_id}-{leaf}")))
                                 .role(Role::Tab)
-                                .aria_label(title)
+                                .aria_label(title.clone())
                                 .aria_selected(selected)
                                 .relative()
                                 .when(leaf == 0, |d| {
@@ -273,7 +273,7 @@ impl Workspace {
                                         Tooltip::new(tip.clone()).build(window, cx)
                                     })
                                 })
-                                .child(Icon::new(kind.icon()).xsmall().text_color(color))
+                                .child(Self::kind_icon(kind, &title, color, true))
                                 .child(
                                     div()
                                         .text_xs()
@@ -329,7 +329,7 @@ impl Workspace {
                     .when(!self.popups_open(), |d| {
                         d.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     })
-                    .child(Icon::new(tab.kind.icon()).xsmall().text_color(tab.tone()))
+                    .child(Self::kind_icon(tab.kind, &tab.title, tab.tone(), true))
                     .child(
                         div()
                             .text_xs()

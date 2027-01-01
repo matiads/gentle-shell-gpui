@@ -475,10 +475,7 @@ impl Workspace {
                                             })
                                             .child("❀")
                                             .into_any_element(),
-                                        None => Icon::new(kind.icon())
-                                            .small()
-                                            .text_color(icon_color)
-                                            .into_any_element(),
+                                        None => Self::kind_icon(kind, &title, icon_color, false),
                                     }),
                             )
                             .child(

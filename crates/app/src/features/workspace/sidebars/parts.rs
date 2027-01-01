@@ -362,7 +362,7 @@ impl Workspace {
                             d.bg(ui::petal().opacity(0.18))
                                 .child(self.reveal_highlight(Some(space)))
                         })
-                        .child(Icon::new(kind.icon()).small().text_color(color))
+                        .child(Self::kind_icon(kind, &title, color, false))
                         .child(
                             div()
                                 .flex_1()
@@ -606,5 +606,105 @@ impl Workspace {
             .on_drop(cx.listener(move |this, drag: &WorkspaceDrag, window, cx| {
                 this.drop_workspace_on_row(drag.index, index, window, cx);
             }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::view::tests::workspace_window;
+    use super::*;
+    use crate::features::remote;
+    use core::prelude::v1::test;
+    use gpui_kit::{TestAppContext, VisualTestContext};
+
+    struct Pane(FocusHandle);
+
+    impl Render for Pane {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().track_focus(&self.0)
+        }
+    }
+
+    fn draw(cx: &mut VisualTestContext) {
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let _ = window.draw(cx);
+        });
+        cx.run_until_parked();
+    }
+
+    fn saved(id: usize, kind: PaneKind, title: &str) -> Tab {
+        Tab {
+            id,
+            pinned: false,
+            state: TabState::Unbuilt(SavedTab {
+                stamps: Default::default(),
+                layout: crate::shared::pane::PaneTree::Leaf(SavedPane {
+                    kind,
+                    cwd: std::env::temp_dir(),
+                    path: None,
+                    session: None,
+                    title: Some(title.into()),
+                    served: None,
+                }),
+                pinned: false,
+                focused: 0,
+            }),
+        }
+    }
+
+    /// A terminal tab named after a coding agent draws its mark; any other
+    /// terminal keeps the terminal icon, and an agent tab keeps Gentle's Bot.
+    #[::gpui::test]
+    fn terminal_tabs_show_the_agent_mark_for_agent_titles(cx: &mut TestAppContext) {
+        let (workspace, mut cx) = workspace_window(cx);
+        cx.update(|window, cx| {
+            cx.set_reduce_motion(true);
+            crate::features::files::init(cx);
+            remote::load(None, None, false, cx);
+            bind_keys(cx);
+            cx.set_global(PaneFactories {
+                terminal: Some(Rc::new(|_, _, cx| {
+                    let focus = cx.focus_handle();
+                    PaneItem {
+                        kind: PaneKind::Terminal,
+                        view: cx.new(|_| Pane(focus.clone())).into(),
+                        focus,
+                        title: Rc::new(|_| "✳ Claude Code".into()),
+                        unsaved: None,
+                    }
+                })),
+                ..Default::default()
+            });
+            window.activate_window();
+            workspace.update(cx, |ws, cx| {
+                ws.spaces[0].sidebar_expanded = true;
+                ws.spaces[0].tabs = vec![
+                    saved(11, PaneKind::Terminal, "✳ Claude Code"),
+                    saved(12, PaneKind::Terminal, "zsh"),
+                    saved(13, PaneKind::Agent, "Claude"),
+                ];
+                for (opened, id) in [(3, 11), (2, 12), (1, 13)] {
+                    ws.restore_tab_stamps(
+                        id,
+                        gentle_core::workspaces::TabStamps { opened, active: 0 },
+                    );
+                }
+                ws.next_id = 100;
+                ws.save_task = Some(Task::ready(()));
+                ws.set_tab_layout(TabLayout::Vertical, cx);
+                ws.activate(0, window, cx);
+            });
+        });
+        draw(&mut cx);
+        assert!(cx.debug_bounds("sidebar-tab-0-0").is_some());
+        assert!(cx.debug_bounds("sidebar-tab-0-1").is_some());
+        assert!(cx.debug_bounds("sidebar-tab-0-2").is_some());
+        assert!(cx.debug_bounds("tab-agent-mark-11").is_some());
+        assert!(cx.debug_bounds("tab-kind-icon-11").is_none());
+        assert!(cx.debug_bounds("tab-agent-mark-12").is_none());
+        assert!(cx.debug_bounds("tab-kind-icon-12").is_some());
+        assert!(cx.debug_bounds("tab-agent-mark-13").is_none());
+        assert!(cx.debug_bounds("tab-kind-icon-13").is_some());
     }
 }
