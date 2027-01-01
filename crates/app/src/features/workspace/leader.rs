@@ -144,12 +144,20 @@ impl Workspace {
                     self.cancel_leader(window, cx);
                     // Parking focus can dismiss the workspace rename field.
                     // Its handle survives, but the action can no longer reach
-                    // the empty workspace through it.
-                    if self.tab().is_none()
-                        && !window.is_action_available(action.as_ref(), cx)
-                        && window.is_action_available_in(action.as_ref(), &self.focus, cx)
-                    {
-                        self.focus.focus(window, cx);
+                    // the empty workspace through it. At the Command center
+                    // the parked guide handle is the one that keeps the
+                    // workspace's keys, so it takes the focus when the root
+                    // does not reach the action either.
+                    if self.tab().is_none() && !window.is_action_available(action.as_ref(), cx) {
+                        if window.is_action_available_in(action.as_ref(), &self.focus, cx) {
+                            self.focus.focus(window, cx);
+                        } else if window.is_action_available_in(
+                            action.as_ref(),
+                            &self.pane_mode_focus,
+                            cx,
+                        ) {
+                            self.pane_mode_focus.focus(window, cx);
+                        }
                     }
                     window.dispatch_action(action, cx);
                 }

@@ -646,6 +646,7 @@ mod tests {
                     session: None,
                     title: Some(title.into()),
                     served: None,
+                    agent: None,
                 }),
                 pinned: false,
                 focused: 0,

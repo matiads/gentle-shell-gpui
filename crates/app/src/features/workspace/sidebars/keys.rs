@@ -802,7 +802,7 @@ impl Workspace {
     /// tab list, then the whole list scrolls to that.
     pub(in super::super) fn reveal_highlight(&self, space: Option<usize>) -> impl IntoElement {
         let (scroll, reveal) = (self.tab_list.scroll.clone(), self.tab_list.reveal.clone());
-        let group = space.map(|space| self.tab_list.group_scroll(space));
+        let group = space.map(|space| self.tab_list.group_scroll(self.spaces[space].id));
         canvas(
             move |mut row, window, _| {
                 if !reveal.take() {
