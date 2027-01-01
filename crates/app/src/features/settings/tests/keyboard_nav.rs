@@ -244,9 +244,39 @@ fn typing_on_a_switch_goes_to_the_search(cx: &mut TestAppContext) {
     assert!(!matched.contains(&SettingsPage::NotificationsWater));
 }
 
+/// The background alpha painted on the flashing row, if any.
+fn flash_row_alpha(cx: &mut VisualTestContext) -> Option<f32> {
+    let bounds = cx.debug_bounds("settings-row-flash")?;
+    let scale = cx.update(|window, _| window.scale_factor());
+    let expected = bounds.scale(scale);
+    cx.update(|window, _| {
+        window
+            .painted_quads()
+            .into_iter()
+            .filter_map(|quad| {
+                let color = quad.background.as_solid()?;
+                let bounds = quad.bounds;
+                let close = |a: f32, b: f32| (a - b).abs() < 0.5;
+                (close(bounds.origin.x.0, expected.origin.x.0)
+                    && close(bounds.origin.y.0, expected.origin.y.0)
+                    && close(bounds.size.width.0, expected.size.width.0)
+                    && close(bounds.size.height.0, expected.size.height.0))
+                .then_some(color.a)
+            })
+            .fold(None, |alpha, a| {
+                Some(alpha.map_or(a, |current: f32| current.max(a)))
+            })
+    })
+}
+
 #[gpui::test]
 fn opening_a_page_from_search_flashes_matching_rows_then_clears(cx: &mut TestAppContext) {
     let (settings, mut cx) = opened(cx);
+    // Let the page's entrance animation finish so its opacity no longer masks
+    // the flash tint in the painted scene.
+    cx.executor().advance_clock(Duration::from_millis(300));
+    cx.run_until_parked();
+    draw(&mut cx);
     cx.simulate_input("blur");
     draw(&mut cx);
     cx.simulate_keystrokes("down");
@@ -268,8 +298,24 @@ fn opening_a_page_from_search_flashes_matching_rows_then_clears(cx: &mut TestApp
         cx.debug_bounds("settings-row-flash").is_some(),
         "a matching row is marked"
     );
+    let start = flash_row_alpha(&mut cx).expect("the flash tint is painted");
+    assert!(
+        (start - super::flash::FLASH_ALPHA).abs() < 1e-3,
+        "the flash starts at full strength: {start}"
+    );
 
-    cx.executor().advance_clock(Duration::from_millis(700));
+    cx.executor()
+        .advance_clock(super::flash::FLASH_DURATION / 2);
+    cx.run_until_parked();
+    draw(&mut cx);
+    let mid = flash_row_alpha(&mut cx).expect("the flash tint is still painted");
+    assert!(
+        mid < start && mid > 0.0,
+        "the tint fades as the animation advances: {start} -> {mid}"
+    );
+
+    cx.executor()
+        .advance_clock(super::flash::FLASH_DURATION / 2);
     cx.run_until_parked();
     draw(&mut cx);
     let (flash_query, flash_rows) = settings.read_with(&cx, |this, _| {
@@ -280,6 +326,10 @@ fn opening_a_page_from_search_flashes_matching_rows_then_clears(cx: &mut TestApp
     assert!(
         cx.debug_bounds("settings-row-flash").is_none(),
         "the flash mark goes with it"
+    );
+    assert!(
+        flash_row_alpha(&mut cx).is_none(),
+        "the tint is gone with the flash"
     );
 }
 

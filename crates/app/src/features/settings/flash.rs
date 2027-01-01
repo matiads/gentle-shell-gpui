@@ -11,7 +11,7 @@ use gpui_kit::*;
 use crate::shared::ui;
 
 pub(super) const FLASH_DURATION: Duration = Duration::from_millis(700);
-const FLASH_ALPHA: f32 = 0.2;
+pub(super) const FLASH_ALPHA: f32 = 0.2;
 
 struct Session {
     query: String,
@@ -80,7 +80,8 @@ pub(super) fn begin(query: Option<&str>, scroll: ScrollHandle) -> Guard {
     Guard
 }
 
-/// Tint a settings row when it matches the active search flash.
+/// Tint a settings row when it matches the active search flash, fading the
+/// tint out over [`FLASH_DURATION`].
 pub(super) fn decorate_row(row: Div, title: &str, hint: Option<&str>) -> Div {
     SESSION.with(|slot| {
         let mut borrow = slot.borrow_mut();
@@ -88,6 +89,7 @@ pub(super) fn decorate_row(row: Div, title: &str, hint: Option<&str>) -> Div {
             return row;
         };
         session.row += 1;
+        let row_index = session.row;
         let text = match hint {
             Some(hint) if !hint.is_empty() => format!("{title} {hint}"),
             _ => title.to_string(),
@@ -100,7 +102,7 @@ pub(super) fn decorate_row(row: Div, title: &str, hint: Option<&str>) -> Div {
         let scrolled = session.scrolled.clone();
         drop(borrow);
 
-        row.bg(ui::accent().opacity(FLASH_ALPHA))
+        let row = row
             .debug_selector(|| "settings-row-flash".into())
             .on_children_prepainted(move |bounds, _, _| {
                 if scrolled.replace(true) {
@@ -114,6 +116,12 @@ pub(super) fn decorate_row(row: Div, title: &str, hint: Option<&str>) -> Div {
                 let delta = top - body_top - px(24.);
                 let next = (current.y - delta).min(px(0.));
                 scroll.set_offset(point(current.x, next));
-            })
+            });
+        let tint = div().absolute().inset_0().with_animation(
+            ("settings-flash", row_index),
+            Animation::new(FLASH_DURATION).with_easing(ease_out_quint()),
+            |el, t| el.bg(ui::accent().opacity(FLASH_ALPHA * (1.0 - t))),
+        );
+        div().relative().child(tint).child(row)
     })
 }
