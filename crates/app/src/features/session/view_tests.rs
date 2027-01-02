@@ -4,7 +4,10 @@
 
 pub(in crate::features) mod command_center;
 mod conversation_only;
+mod diagrams;
 mod lost_message;
+mod models_reload;
+mod other_agents;
 pub(in crate::features) mod profile_switch;
 mod remote_files;
 pub(in crate::features) mod remote_profiles;
@@ -103,7 +106,7 @@ fn pane_tab(cx: &mut TestAppContext) -> (Entity<SessionView>, &mut VisualTestCon
 
 /// The same tab in a window with the app's root, so a warning it raises is
 /// shown (and can be counted): [`warnings`].
-fn rooted_tab(cx: &mut TestAppContext) -> (Entity<SessionView>, &mut VisualTestContext) {
+pub(super) fn rooted_tab(cx: &mut TestAppContext) -> (Entity<SessionView>, &mut VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         cx.set_reduce_motion(true);
@@ -392,13 +395,7 @@ fn seed(view: &Entity<SessionView>, methods: &[&str], cx: &mut VisualTestContext
     );
 }
 
-/// [`seed`] with `jobs` as the job list.
-fn seed_jobs(
-    view: &Entity<SessionView>,
-    methods: &[&str],
-    jobs: Value,
-    cx: &mut VisualTestContext,
-) {
+fn probe_channel(view: &Entity<SessionView>, methods: &[&str], cx: &mut VisualTestContext) {
     let mut all = vec![
         "capabilities",
         "get_snapshot",
@@ -423,6 +420,19 @@ fn seed_jobs(
             snapshot.request.request_id(),
             json!({"schema": SCHEMA, "sequence": 1, "state": {}}),
         ));
+    });
+}
+
+/// [`seed`] with `jobs` as the job list.
+fn seed_jobs(
+    view: &Entity<SessionView>,
+    methods: &[&str],
+    jobs: Value,
+    cx: &mut VisualTestContext,
+) {
+    probe_channel(view, methods, cx);
+    view.update(cx, |view, _| {
+        let desktop = &mut view.desktop;
         let agents = desktop.supervision_seed().sends.remove(0);
         desktop.supervision_apply(&response(
             agents.request.request_id(),
@@ -439,6 +449,244 @@ fn seed_jobs(
         ));
         assert!(desktop.jobs_ready() && desktop.subagents_ready());
     });
+}
+
+fn reconnect_and_probe(view: &Entity<SessionView>, cx: &mut VisualTestContext) {
+    use pi_rpc::Incoming;
+
+    view.update_in(cx, |view, window, cx| {
+        let loss = Incoming::Event(json!({"type": pi_rpc::remote::RECONNECTING}));
+        view.handle_batch([loss], window, cx);
+        assert!(view.reconnecting());
+        let snapshot = Incoming::Event(json!({
+            "type": pi_rpc::remote::SNAPSHOT, "messages": [],
+            "state": {"sessionName": "s", "isStreaming": false},
+        }));
+        view.handle_batch([snapshot], window, cx);
+        assert!(!view.reconnecting());
+        assert!(!view.desktop.subagents_ready());
+        assert!(view.desktop.subagents().is_empty());
+        assert!(!view.desktop.jobs_ready());
+        assert!(view.desktop.jobs().is_empty());
+    });
+    cx.run_until_parked();
+    probe_channel(view, &[], cx);
+}
+
+/// Simulate a lost connection, not OS sleep. No legacy widget supplies helpers.
+#[gpui::test]
+fn workers_render_after_repeated_reconnect_list_timeouts(cx: &mut TestAppContext) {
+    use pi_rpc::Incoming;
+    use pi_rpc::desktop_rpc::DesktopMethod;
+
+    let (view, cx) = agents_host(cx);
+    seed_jobs(&view, &[], json!([]), cx);
+    view.update(cx, |_, cx| cx.notify());
+    let observe = |cx: &mut VisualTestContext, selector| {
+        let chip = drawn(cx, "helpers-chip");
+        let row = chip && {
+            click(cx, "helpers-chip");
+            let visible = drawn(cx, selector);
+            click(cx, "helpers-chip");
+            visible
+        };
+        view.read_with(cx, |view, _| {
+            let ids = view
+                .desktop
+                .subagents()
+                .iter()
+                .map(|agent| agent.id.clone())
+                .collect::<Vec<_>>();
+            (view.desktop.subagents_ready(), ids, chip, row)
+        })
+    };
+    let mut observations = vec![observe(cx, "helper-row-agent-1")];
+    for (id, selector) in [
+        ("agent-2", "helper-row-agent-2"),
+        ("agent-3", "helper-row-agent-3"),
+    ] {
+        reconnect_and_probe(&view, cx);
+        view.update_in(cx, |view, window, cx| {
+            let list = view.desktop.supervision_seed().sends.remove(0);
+            assert_eq!(list.request.method(), DesktopMethod::ListSubagents);
+            view.desktop.supervision_expire(list.generation);
+            assert!(view.desktop.session().pending().is_none());
+            let event = widget(json!({
+                "schema": SCHEMA, "kind": "event", "seq": 2, "event": "agents_update",
+                "data": {"agents": [{
+                    "id": id, "agent": "worker", "status": "running",
+                    "model": "anthropic/claude-sonnet-4", "lastStep": "writing",
+                    "usage": {"total": 100, "cost": 0.01},
+                }]},
+            }));
+            view.handle_batch([Incoming::Ui(event)], window, cx);
+        });
+        observations.push(observe(cx, selector));
+    }
+    assert_eq!(
+        observations,
+        ["agent-1", "agent-2", "agent-3"].map(|id| (true, vec![id.to_string()], true, true)),
+        "(ready, ids, helpers chip, worker row) for control and two reconnects"
+    );
+}
+
+#[gpui::test]
+fn an_unsent_list_is_not_a_recoverable_timeout(cx: &mut TestAppContext) {
+    let (view, cx) = agents_host(cx);
+    probe_channel(&view, &[], cx);
+    view.update_in(cx, |view, window, cx| {
+        let list = view.desktop.supervision_seed().sends.remove(0);
+        view.send_desktop(vec![list], cx);
+        assert!(view.desktop.session().pending().is_none());
+        let event = widget(json!({
+            "schema": SCHEMA, "kind": "event", "seq": 2, "event": "agents_update",
+            "data": {"agents": []},
+        }));
+        view.handle_batch([pi_rpc::Incoming::Ui(event)], window, cx);
+        assert!(!view.desktop.subagents_ready());
+    });
+}
+
+/// Only the structured list supplies jobs; no launch or legacy details.
+#[gpui::test]
+fn jobs_render_after_repeated_reconnect_list_timeouts(cx: &mut TestAppContext) {
+    use pi_rpc::Incoming;
+    use pi_rpc::desktop_rpc::DesktopMethod;
+
+    let (view, cx) = open(&[], cx);
+    view.update(cx, |_, cx| cx.notify());
+    let observe = |cx: &mut VisualTestContext, selector| {
+        let chip = drawn(cx, "jobs-chip");
+        let row = chip && {
+            click(cx, "jobs-chip");
+            let visible = drawn(cx, selector);
+            click(cx, "jobs-chip");
+            visible
+        };
+        view.read_with(cx, |view, _| {
+            let ids = view
+                .desktop
+                .jobs()
+                .iter()
+                .map(|job| job.id.clone())
+                .collect::<Vec<_>>();
+            (view.desktop.jobs_ready(), ids, chip, row)
+        })
+    };
+    let mut observations = vec![observe(cx, "jobs-card-row-job-1")];
+    for (id, selector) in [
+        ("job-2", "jobs-card-row-job-2"),
+        ("job-3", "jobs-card-row-job-3"),
+    ] {
+        reconnect_and_probe(&view, cx);
+        view.update_in(cx, |view, window, cx| {
+            let agents = view.desktop.supervision_seed().sends.remove(0);
+            assert_eq!(agents.request.method(), DesktopMethod::ListSubagents);
+            view.desktop.supervision_apply(&response(
+                agents.request.request_id(),
+                json!({"agents": []}),
+            ));
+            assert!(view.desktop.subagents_ready());
+            let list = view.desktop.supervision_seed().sends.remove(0);
+            assert_eq!(list.request.method(), DesktopMethod::ListJobs);
+            view.desktop.supervision_expire(list.generation);
+            assert!(view.desktop.session().pending().is_none());
+            let event = widget(json!({
+                "schema": SCHEMA, "kind": "event", "seq": 2, "event": "jobs_update",
+                "data": {"jobs": [{
+                    "id": id, "label": "npm test", "status": "running", "startedAt": 1,
+                }]},
+            }));
+            view.handle_batch([Incoming::Ui(event)], window, cx);
+        });
+        observations.push(observe(cx, selector));
+    }
+    assert_eq!(
+        observations,
+        ["job-1", "job-2", "job-3"].map(|id| (true, vec![id.to_string()], true, true)),
+        "(ready, ids, jobs chip, job row) for control and two reconnects"
+    );
+}
+
+/// #703: the server says its stop cut the turn: the tab says so over the
+/// composer, however often it attaches and with an empty conversation too,
+/// until the session runs again, whoever asked, or it has another one.
+#[gpui::test]
+fn a_turn_a_server_stop_cut_is_said_until_the_next_one(cx: &mut TestAppContext) {
+    use pi_rpc::Incoming;
+
+    let (view, cx) = tab(cx);
+    let snapshot = |messages: &Value, interrupted: bool| {
+        json!({"type": pi_rpc::remote::SNAPSHOT, "messages": messages,
+            "state": {"sessionId": "s1", "isStreaming": false}, "interrupted": interrupted})
+    };
+    let talk = json!([
+        {"role": "user", "content": "deploy it"},
+        {"role": "assistant", "stopReason": "toolUse", "content": [
+            {"type": "toolCall", "id": "c1", "name": "bash", "arguments": {}}]},
+    ]);
+    let none = json!([]);
+    let record = |kind: &str| json!({"type": kind});
+    let steps = [
+        (snapshot(&talk, true), true),
+        (snapshot(&talk, true), true),
+        // None of these is a turn.
+        (record("compaction_start"), true),
+        (record(pi_rpc::remote::RECONNECTING), true),
+        (record(pi_rpc::remote::AGENT_REPLACED), true),
+        (snapshot(&talk, true), true),
+        (record("agent_start"), false),
+        (record("agent_settled"), false),
+        (snapshot(&talk, false), false),
+        (snapshot(&none, true), true),
+        (snapshot(&none, true), true),
+        (snapshot(&none, false), false),
+        (snapshot(&none, true), true),
+        (record("agent_start"), false),
+        (snapshot(&talk, true), true),
+    ];
+    for (n, (event, says)) in steps.into_iter().enumerate() {
+        view.update_in(cx, |view, window, cx| {
+            view.handle_batch([Incoming::Event(event)], window, cx);
+        });
+        cx.run_until_parked();
+        let shown = cx.debug_bounds("turn-interrupted").is_some();
+        assert_eq!(shown, says, "step {n}");
+    }
+    // `/new` and `/resume` leave the conversation it was cut in.
+    view.update(cx, |view, cx| {
+        view.reset_conversation();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("turn-interrupted").is_none());
+}
+
+/// In a short, narrow pane at 150 % what the stop cut takes more room than
+/// there is: it scrolls, and the composer stays whole.
+#[gpui::test]
+fn what_a_stop_cut_never_pushes_the_composer_out(cx: &mut TestAppContext) {
+    use pi_rpc::Incoming;
+
+    let (view, cx) = tab(cx);
+    let snapshot = |interrupted: bool| {
+        Incoming::Event(json!({"type": pi_rpc::remote::SNAPSHOT,
+            "messages": [{"role": "user", "content": "deploy it"}],
+            "state": {"sessionId": "s1", "isStreaming": false}, "interrupted": interrupted}))
+    };
+    for (width, height, rem) in [(1200., 800., 16.), (320., 800., 24.), (320., 416., 24.)] {
+        cx.simulate_resize(gpui_kit::size(px(width), px(height)));
+        cx.update(|window, _| window.set_rem_size(px(rem)));
+        let [without, with] = [false, true].map(|interrupted| {
+            view.update_in(cx, |view, window, cx| {
+                view.handle_batch([snapshot(interrupted)], window, cx);
+            });
+            assert_eq!(drawn(cx, "turn-interrupted"), interrupted);
+            cx.debug_bounds("composer-box").expect("the composer")
+        });
+        assert_eq!(with, without, "{width} x {height} at {rem}");
+        assert!(with.bottom() <= px(height), "{with:?} in {height}");
+    }
 }
 
 /// A remote tab that attaches again gets a snapshot of what may be another
@@ -918,6 +1166,7 @@ fn another_helpers_thread_releases_the_last_ones_markdown(cx: &mut TestAppContex
         });
         view.activity.agents = gentle_core::activity::parse(&[activity.to_string()]);
         view.open_agents_panel(AgentsTab::Activity, cx);
+        view.open_agents(Some("t1".into()), cx);
     });
     assert!(drawn(cx, "agent-thread"));
     let first = view.read_with(cx, |view, _| {
@@ -1083,6 +1332,52 @@ fn the_agent_detail_pane_fills_its_width(cx: &mut TestAppContext) {
         model.origin.x + model.size.width,
         right
     );
+}
+
+/// Several subagents of one kind are told apart in the detail as in the list:
+/// by the name each was given, with its kind below. A model its agent never
+/// said reads so.
+#[gpui::test]
+fn the_agent_detail_says_the_name_a_subagent_was_given(cx: &mut TestAppContext) {
+    use pi_rpc::Incoming;
+
+    let (view, cx) = open(&[], cx);
+    view.update(cx, |view, cx| view.open_agents_panel(AgentsTab::Agents, cx));
+    cx.run_until_parked();
+    cx.simulate_resize(gpui_kit::size(px(1200.), px(800.)));
+    let listed = |seq: u64| {
+        Incoming::Ui(widget(json!({
+            "schema": SCHEMA, "kind": "event", "seq": seq, "event": "agents_update",
+            "data": {"agents": [{"id": "a", "agent": "research", "status": "running",
+                "model": null, "lastStep": "running", "usage": {"total": 0, "cost": 0.0}}]},
+        })))
+    };
+    let told = |label: Value| {
+        let tasks = json!([{"summary": {"id": "a", "agent": "research", "label": label,
+            "status": "running"}}]);
+        let document =
+            json!({"schema": "gentle-agents.activity/v1", "summary": {}, "tasks": tasks});
+        let mut told = widget(json!({}));
+        told.method = pi_rpc::UiMethod::SetWidget {
+            key: "gentle-agents".into(),
+            lines: Some(vec![document.to_string()]),
+            placement: None,
+        };
+        Incoming::Ui(told)
+    };
+    view.update_in(cx, |view, window, cx| {
+        view.handle_batch([listed(2), told(json!("Performance Auditor"))], window, cx);
+    });
+    assert!(drawn(cx, "agent-detail-name-Performance Auditor"));
+    assert!(drawn(cx, "agent-detail-kind-research"));
+    assert!(drawn(cx, "agent-detail-model-not reported by the agent"));
+
+    // Without a name, its kind is all there is.
+    view.update_in(cx, |view, window, cx| {
+        view.handle_batch([listed(3), told(Value::Null)], window, cx);
+    });
+    assert!(drawn(cx, "agent-detail-name-research"));
+    assert!(!drawn(cx, "agent-detail-kind-research"));
 }
 
 /// A helper's activity opens in the docked panel when it shows the agent,
@@ -5351,6 +5646,55 @@ fn escape_closes_first_then_stops_the_turn(cx: &mut TestAppContext) {
     assert_eq!(stopping(cx), turn, "and a second stops the turn");
 }
 
+/// An Esc that closes a menu, a picker or a card counts as held until it
+/// comes up, whoever took the key; closing one with the pointer holds nothing.
+#[gpui::test]
+fn an_esc_that_closes_a_picker_is_held_until_released(cx: &mut TestAppContext) {
+    let (view, cx) = running_tab_with_escape(cx);
+    let held = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.escape_marks().0);
+    let mut seen = Vec::new();
+    let pickers = ["slash", "model", "history", "context"];
+    for picker in pickers {
+        match picker {
+            "slash" => {
+                view.update(cx, |view, _| {
+                    view.commands = vec![("compact".into(), "what it does".into())]
+                });
+                type_in_composer(&view, cx, "/");
+                assert!(view.read_with(cx, |view, cx| view.slash_menu_open(cx)));
+            }
+            "model" => view.update_in(cx, |view, window, cx| {
+                view.set_model_picker(true, window, cx)
+            }),
+            "history" => view.update_in(cx, |view, window, cx| {
+                view.prompt_history.record("Fix the tests");
+                view.open_history_picker(window, cx);
+                view.history_search
+                    .update(cx, |state, cx| state.focus(window, cx));
+            }),
+            _ => click(cx, "context-ring"),
+        }
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        let open = view.read_with(cx, |view, cx| {
+            view.slash_menu_open(cx)
+                || view.live.model_picker
+                || view.live.history_picker
+                || view.usage.context_details_open
+        });
+        let down = held(cx);
+        release_escape(cx);
+        seen.push((picker, open, down, held(cx)));
+    }
+    assert_eq!(seen, pickers.map(|picker| (picker, false, true, false)));
+
+    click(cx, "context-ring");
+    assert!(view.read_with(cx, |view, _| view.usage.context_details_open));
+    click(cx, "context-ring");
+    assert!(view.read_with(cx, |view, _| !view.usage.context_details_open));
+    assert!(!held(cx), "a click is no key");
+}
+
 /// With a turn running and nothing to close, the first Esc only arms the
 /// stop and shows "Press Esc again to stop"; a second within the window
 /// stops. Another key, a held key or the window passing disarm it, and ⌘.
@@ -7145,6 +7489,31 @@ fn show_select(
     cx.run_until_parked();
 }
 
+#[cfg(unix)]
+#[gpui::test]
+fn subscription_permission_click_sends_the_original_grant(cx: &mut TestAppContext) {
+    let (view, cx) = tab(cx);
+    cx.update(|_, cx| crate::shared::language::use_for_test("es", cx));
+    let options = ["Allow once", "Allow all edits for this session", "Deny"];
+    show_select(&view, cx, "Allow Edit? /w/a.txt".into(), &options);
+    let backend = Backend::start(&view, cx);
+    click(cx, "dialog-option-1");
+    backend.settle(&view, cx, |read| {
+        read.iter().any(|kind| kind == "extension_ui_response")
+    });
+    let log = std::fs::read_to_string(&backend.log).unwrap();
+    backend.stop(&view, cx);
+    let replies: Vec<_> = log
+        .lines()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|record| record["type"] == "extension_ui_response")
+        .collect();
+    assert_eq!(
+        replies,
+        [json!({"type":"extension_ui_response", "id":"review", "value":options[1]})]
+    );
+}
+
 #[gpui::test]
 fn extension_select_short_fits_without_scrolling(cx: &mut TestAppContext) {
     let (view, cx) = tab(cx);
@@ -8077,6 +8446,61 @@ fn a_running_tools_card_shows_its_growing_output(cx: &mut TestAppContext) {
     });
     assert!(drawn(cx, "fold:22 earlier lines"));
     assert!(!drawn(cx, "fold:2 earlier lines"));
+}
+
+/// A step pressed while its row still fades in opens on a release after the
+/// fade: the row keeps its elements when the animation goes.
+#[gpui::test]
+fn a_press_on_a_new_row_outlives_its_entrance(cx: &mut TestAppContext) {
+    // A machine too busy to press within the entrance tries again with a new
+    // tab.
+    assert!(
+        (0..40).any(|_| press_across_the_entrance(cx)),
+        "every press came after the entrance"
+    );
+}
+
+/// Press a new step within its row's entrance and release it after; false,
+/// with nothing checked, when the press came too late.
+fn press_across_the_entrance(cx: &mut TestAppContext) -> bool {
+    use super::view::APPEAR_WINDOW;
+    const STEP: &str = "step-row:Run npm:npm test";
+    const OPEN: &str = "fold:2 earlier lines";
+    let (view, cx) = tab(cx);
+    cx.run_until_parked();
+
+    // The row is born between `before` and `after`.
+    let before = std::time::Instant::now();
+    view.update(cx, |view, cx| {
+        view.transcript
+            .apply(&json!({"type": "tool_execution_start", "toolCallId": "r1",
+            "toolName": "bash", "args": {"command": "npm test", "description": "Run npm"}}));
+        view.transcript
+            .apply(&json!({"type": "tool_execution_update", "toolCallId": "r1",
+               "partialResult": {"content": [{"type": "text", "text": lines(10)}]}}));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let after = std::time::Instant::now();
+    let row = cx.debug_bounds(STEP).expect("the step is drawn");
+    cx.simulate_mouse_down(row.center(), MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    if before.elapsed() >= APPEAR_WINDOW {
+        return false;
+    }
+    assert!(!drawn(cx, OPEN), "a press alone opens nothing");
+
+    std::thread::sleep(APPEAR_WINDOW.saturating_sub(after.elapsed()));
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    assert_eq!(cx.debug_bounds(STEP), Some(row), "the row stays in place");
+    cx.simulate_mouse_up(row.center(), MouseButton::Left, Modifiers::none());
+    assert!(drawn(cx, OPEN), "the release opens the step");
+
+    // A whole click after the entrance.
+    click(cx, STEP);
+    assert!(!drawn(cx, OPEN), "another click folds it");
+    true
 }
 
 /// A tab whose folder is gone says so and offers its ways out: trying
@@ -9884,4 +10308,87 @@ fn a_turn_at_work_is_one_line_whose_title_moves_on(cx: &mut TestAppContext) {
     assert!(!drawn(cx, "run-line:4"));
     assert!(drawn(cx, "step-row:Read:src/list.rs"));
     assert!(!drawn(cx, "working-indicator"));
+}
+
+#[gpui::test]
+fn star_prompt_waits_for_idle_and_dismisses_without_changing_the_reply(cx: &mut TestAppContext) {
+    use gentle_core::transcript::{Block, Item};
+    use std::time::Duration;
+
+    let file = std::env::temp_dir().join(format!("gs-star-{}.json", std::process::id()));
+    std::fs::write(&file, r#"{"unrelated":true}"#).unwrap();
+    let (view, cx) = rooted_tab(cx);
+    view.update_in(cx, |view, window, cx| {
+        super::star_prompt::init_at(file.clone(), cx);
+        window.activate_window();
+        view.focus_composer(window, cx);
+        for _ in 0..6 {
+            view.star_prompt_sent(cx);
+        }
+        view.transcript.items.push(Item::Assistant {
+            blocks: vec![Block::Text("Finished".into())],
+            streaming: false,
+            error: None,
+        });
+        view.handle_batch(
+            [pi_rpc::Incoming::Event(json!({"type":"agent_settled"}))],
+            window,
+            cx,
+        );
+    });
+    assert!(!drawn(cx, "star-repos"));
+    cx.executor().advance_clock(Duration::from_secs(29));
+    cx.simulate_keystrokes("left");
+    cx.executor().advance_clock(Duration::from_secs(2));
+    assert!(!drawn(cx, "star-repos"));
+    cx.executor().advance_clock(Duration::from_secs(28));
+    assert!(drawn(cx, "star-repos"));
+    click(cx, "dismiss-star-prompt");
+    assert!(!drawn(cx, "star-repos"));
+    view.read_with(cx, |view, _| assert_eq!(view.transcript.items.len(), 1));
+    let saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(saved["githubStarPrompt"]["dismissed"], true);
+    assert_eq!(saved["unrelated"], true);
+    std::fs::remove_file(file).unwrap();
+}
+
+#[gpui::test]
+fn star_prompt_cannot_follow_a_different_conversation(cx: &mut TestAppContext) {
+    use gentle_core::transcript::{Block, Item};
+    use std::time::Duration;
+
+    let file = std::env::temp_dir().join(format!("gs-star-switch-{}.json", std::process::id()));
+    std::fs::write(&file, "{}").unwrap();
+    let (view, cx) = rooted_tab(cx);
+    view.update_in(cx, |view, window, cx| {
+        super::star_prompt::init_at(file.clone(), cx);
+        window.activate_window();
+        view.focus_composer(window, cx);
+        for _ in 0..6 {
+            view.star_prompt_sent(cx);
+        }
+        view.transcript.items.push(Item::Assistant {
+            blocks: vec![Block::Text("Finished".into())],
+            streaming: false,
+            error: None,
+        });
+        view.apply_state(&json!({"sessionId":"initial"}));
+        view.wait_to_offer(window, cx);
+        view.apply_state(&json!({"sessionId":"second"}));
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(31));
+    assert!(!drawn(cx, "star-repos"));
+
+    view.update_in(cx, |view, window, cx| view.wait_to_offer(window, cx));
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_secs(31));
+    assert!(drawn(cx, "star-repos"));
+
+    view.update(cx, |view, cx| {
+        view.apply_state(&json!({"sessionId":"third"}));
+        cx.notify();
+    });
+    assert!(!drawn(cx, "star-repos"));
+    std::fs::remove_file(file).unwrap();
 }

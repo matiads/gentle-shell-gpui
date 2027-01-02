@@ -6,7 +6,7 @@
 //! when it can't be.
 
 use crate::shared::button::ActionButton;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -27,7 +27,8 @@ use crate::shared::ui;
 
 /// How a document's images name a drawn diagram: `mermaid:<key>`.
 const SCHEME: &str = "mermaid:";
-/// Drawn diagrams kept per preview; a long typing session makes many.
+/// Drawn diagrams kept besides those a preview shows; a long typing session
+/// makes many.
 const KEEP: usize = 64;
 
 /// The diagram renderer, app-wide: previews and the Docs screen follow it.
@@ -111,7 +112,7 @@ pub fn banner(blocks: usize, id: impl Into<ElementId>, cx: &App) -> Option<Div> 
             .child(if installing {
                 Spinner::new()
                     .xsmall()
-                    .color(ui::accent())
+                    .color(ui::accent_icon())
                     .into_any_element()
             } else {
                 Icon::new(IconName::Workflow)
@@ -176,9 +177,15 @@ enum Drawing {
     Failed(String),
 }
 
-/// The diagrams of one preview, by source and theme.
+/// The diagrams of one text (a preview), or of all of a conversation's, by
+/// source and theme.
 #[derive(Default)]
-pub struct Diagrams(Mutex<HashMap<u64, Drawing>>);
+pub struct Diagrams {
+    drawn: Mutex<HashMap<u64, Drawing>>,
+    /// Of many texts, prepared one by one: none is dropped, since any may be
+    /// in one of the others.
+    many: bool,
+}
 
 /// A diagram to draw: its key, its source, the theme and the renderer.
 pub struct Job {
@@ -199,8 +206,16 @@ pub struct Prepared {
 }
 
 impl Diagrams {
+    /// Those of one conversation: another one gets its own.
+    pub fn of_a_conversation() -> Self {
+        Self {
+            many: true,
+            ..Self::default()
+        }
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Drawing>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.drawn.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `text` as the preview shows it: drawn diagrams as images, the others
@@ -213,15 +228,17 @@ impl Diagrams {
             blocks: blocks.len(),
             jobs: Vec::new(),
         };
-        let Some(cli) = cli.filter(|_| !blocks.is_empty()) else {
+        let Some(cli) = cli else {
             prepared.text.push_str(text);
             return prepared;
         };
         let mut cache = self.lock();
+        let mut shown = HashSet::new();
         let mut at = 0;
         for block in blocks {
             let source = &text[block.source.clone()];
             let key = key(source, dark);
+            shown.insert(key);
             let out = &mut prepared.text;
             out.push_str(&text[at..block.range.start]);
             match cache.get(&key) {
@@ -249,9 +266,9 @@ impl Diagrams {
             at = block.range.end;
         }
         prepared.text.push_str(&text[at..]);
-        if cache.len() > KEEP {
-            // Edits leave old versions behind; keep only what is pending.
-            cache.retain(|_, d| matches!(d, Drawing::Pending));
+        if !self.many && cache.len() > KEEP {
+            // Edits leave old versions behind; keep what the text shows.
+            cache.retain(|key, d| shown.contains(key) || matches!(d, Drawing::Pending));
         }
         prepared
     }
@@ -315,6 +332,33 @@ static FONT: LazyLock<Option<(String, PathBuf)>> = LazyLock::new(|| {
     Some(face)
 });
 
+/// `source` with the app's `init` directive. Mermaid only reads a front
+/// matter (a title, a config) that comes first, so it goes after one. It ends
+/// where a `---` is as far in as the one that opens it: another one may be
+/// part of a value.
+fn with_init(source: &str, init: &str) -> String {
+    let directive = format!("%%{{init: {{{init}}}}}%%");
+    let lines = source.split_inclusive('\n');
+    // The blank lines before it, which the renderer doesn't take.
+    let blank = |line: &&str| line.trim().is_empty();
+    let start: usize = lines.clone().take_while(blank).map(str::len).sum();
+    let mut end = start;
+    let mut opening = None;
+    for line in lines.skip_while(blank) {
+        end += line.len();
+        let line = line.trim_end();
+        match opening {
+            None if line.trim_start() == "---" => opening = Some(line),
+            None => break,
+            Some(opening) if line == opening => {
+                return format!("{}{directive}\n{}", &source[start..end], &source[end..]);
+            }
+            Some(_) => {}
+        }
+    }
+    format!("{directive}\n{source}")
+}
+
 /// Draw `job` as SVG with the renderer. Tens of milliseconds: call it off
 /// the UI thread.
 pub fn draw(job: &Job) -> Result<Vec<u8>, String> {
@@ -344,7 +388,7 @@ pub fn draw(job: &Job) -> Result<Vec<u8>, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("couldn't start the diagram renderer: {e}"))?;
-    let source = format!("%%{{init: {{{}}}}}%%\n{}", init.join(", "), job.source);
+    let source = with_init(&job.source, &init.join(", "));
     child
         .stdin
         .take()
@@ -368,7 +412,7 @@ pub fn draw(job: &Job) -> Result<Vec<u8>, String> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Diagrams, draw};
+    use super::{Diagrams, KEEP, draw, with_init};
 
     const DOC: &str = "# Flow\n\n```mermaid\nflowchart LR\n  a[Start] --> b[End]\n```\n\nafter\n";
 
@@ -399,6 +443,106 @@ mod tests {
         assert!(diagrams.image(&uri.to_string().into()).is_some());
         // The other theme is another drawing.
         assert_eq!(diagrams.prepare(DOC, false, Some(&cli)).jobs.len(), 1);
+    }
+
+    /// A text with diagram `n`, and what drawing one gives.
+    fn doc(n: usize) -> String {
+        format!("```mermaid\nflowchart LR\n  a --> b{n}\n```\n")
+    }
+
+    fn draw_all(diagrams: &Diagrams, text: &str) -> usize {
+        let jobs = diagrams
+            .prepare(text, true, Some(&"merman-cli".into()))
+            .jobs;
+        for job in &jobs {
+            diagrams.finish(job, Ok(b"<svg/>".to_vec()));
+        }
+        jobs.len()
+    }
+
+    #[test]
+    fn many_diagrams_in_a_text_are_drawn_once() {
+        let diagrams = Diagrams::default();
+        let text: String = (0..KEEP + 6).map(doc).collect();
+        let drawn: Vec<usize> = (0..4).map(|_| draw_all(&diagrams, &text)).collect();
+        assert_eq!(drawn, [KEEP + 6, 0, 0, 0]);
+    }
+
+    #[test]
+    fn many_diagrams_of_a_conversation_are_drawn_once_and_stay() {
+        let diagrams = Diagrams::of_a_conversation();
+        let round = || -> usize { (0..KEEP + 6).map(|n| draw_all(&diagrams, &doc(n))).sum() };
+        assert_eq!([round(), round(), round()], [KEEP + 6, 0, 0]);
+        // Of the first answer too, long out of sight.
+        let first = diagrams.prepare(&doc(0), true, Some(&"merman-cli".into()));
+        let uri = first.text.split('(').nth(1).unwrap();
+        let uri = uri.split(')').next().unwrap().to_string();
+        assert!(diagrams.image(&uri.into()).is_some());
+    }
+
+    #[test]
+    fn an_edited_text_leaves_its_old_diagrams_behind() {
+        let diagrams = Diagrams::default();
+        for n in 0..KEEP * 3 {
+            assert_eq!(draw_all(&diagrams, &doc(n)), 1);
+        }
+        assert!(diagrams.lock().len() <= KEEP + 1);
+    }
+
+    #[test]
+    fn a_text_left_without_diagrams_lets_go_of_the_drawn_ones() {
+        let left = |diagrams: Diagrams| {
+            let text: String = (0..KEEP + 6).map(doc).collect();
+            draw_all(&diagrams, &text);
+            let cli = "merman-cli".into();
+            // Still being drawn when its block goes.
+            diagrams.prepare(&doc(KEEP + 6), true, Some(&cli));
+            draw_all(&diagrams, &text);
+            assert_eq!(
+                diagrams.prepare("no more", true, Some(&cli)).text,
+                "no more"
+            );
+            diagrams.lock().len()
+        };
+        assert_eq!(left(Diagrams::default()), 1, "a preview's");
+        let all = KEEP + 7;
+        assert_eq!(left(Diagrams::of_a_conversation()), all, "a conversation's");
+    }
+
+    #[test]
+    fn the_apps_directive_goes_after_a_front_matter() {
+        let init = "%%{init: {\"theme\": \"dark\"}}%%\n";
+        let with = |source: &str| with_init(source, "\"theme\": \"dark\"");
+        let plain = "flowchart LR\n  a --> b";
+        assert_eq!(with(plain), format!("{init}{plain}"));
+        for front in [
+            "---\ntitle: Buy\n---\n",
+            "\n---  \r\ntitle: Buy\r\n--- \r\n",
+        ] {
+            assert_eq!(
+                with(&format!("{front}{plain}")),
+                format!("{}{init}{plain}", front.trim_start())
+            );
+        }
+        // In a list item every line keeps its indent.
+        let front = "   ---\n   title: Buy\n   ---\n";
+        assert_eq!(
+            with(&format!("\n{front}   {plain}")),
+            format!("{front}{init}   {plain}")
+        );
+        // A `---` further in is part of a value, not its end.
+        for (indent, line_end) in [("", "\n"), ("", "  \r\n"), ("   ", "\n")] {
+            let front: String = ["---", "title: |", "  ---", "  Checkout", "---"]
+                .map(|line| format!("{indent}{line}{line_end}"))
+                .concat();
+            assert_eq!(
+                with(&format!("{front}{indent}{plain}")),
+                format!("{front}{init}{indent}{plain}")
+            );
+        }
+        // One that never closes isn't a front matter.
+        let open = "---\ntitle: Buy\n";
+        assert_eq!(with(open), format!("{init}{open}"));
     }
 
     #[test]
